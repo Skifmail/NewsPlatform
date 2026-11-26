@@ -11,6 +11,12 @@ from app.domain.supplements import SupplementError
 from app.infrastructure.search.tavily_client import TavilySearchResult
 from app.services.supplement_generator import SupplementGenerator
 
+FACT_TEXT = (
+    "Кварц создаёт электрический заряд, когда его сжимают. Давление смещает "
+    "заряды внутри кристалла и появляется слабый ток. Поэтому кварц ставят "
+    "в точные датчики давления и весы."
+)
+
 
 @pytest.mark.parametrize("url", ["https://invented.org/x", "javascript:alert(1)"])
 async def test_generate_when_model_invents_source_should_fail(
@@ -23,7 +29,7 @@ async def test_generate_when_model_invents_source_should_fail(
         json.dumps(
             {
                 "title": "Кварц",
-                "text": "Кварц обладает пьезоэффектом.",
+                "text": FACT_TEXT,
                 "source_urls": [url],
                 "reason": "Бытовая физика",
                 "image_prompt": "Кристалл кварца крупным планом",
@@ -51,7 +57,7 @@ async def test_generate_when_news_has_no_dated_sources_should_fallback(
         json.dumps(
             {
                 "title": "Кварц",
-                "text": "Кварц обладает пьезоэффектом.",
+                "text": FACT_TEXT,
                 "source_urls": ["https://nasa.gov/x"],
                 "reason": "Физика",
                 "image_prompt": "Кристалл кварца крупным планом",
@@ -151,7 +157,9 @@ async def test_generate_when_text_is_complex_should_rewrite_plainly() -> None:
                 "title": "Магнитное поле удивило физиков",
                 "text": (
                     "Электрический ток повёл себя необычно, когда магнитное поле "
-                    "направили вдоль тонкого материала."
+                    "направили вдоль тонкого материала. Вместо привычного поворота "
+                    "ток пошёл по тому же направлению. Так физики увидели "
+                    "аномальный эффект Холла."
                 ),
                 "source_urls": ["https://example.org/hall"],
                 "reason": "Тот же факт простыми словами",
@@ -189,10 +197,7 @@ async def test_generate_when_model_wraps_json_in_markdown_should_accept_response
         + json.dumps(
             {
                 "title": "Кварц",
-                "text": (
-                    "Кварц создаёт электрический заряд при сжатии, поэтому его "
-                    "используют в точных датчиках давления."
-                ),
+                "text": FACT_TEXT,
                 "source_urls": ["https://example.org/quartz"],
                 "reason": "Понятный бытовой пример",
                 "image_prompt": "Кристалл кварца рядом с датчиком давления",
@@ -226,10 +231,7 @@ async def test_generate_when_reasoning_precedes_json_should_accept_response() ->
         json.dumps(
             {
                 "title": "Кварц",
-                "text": (
-                    "Кварц создаёт электрический заряд при сжатии, поэтому его "
-                    "используют в точных датчиках давления."
-                ),
+                "text": FACT_TEXT,
                 "source_urls": ["https://example.org/quartz"],
                 "reason": "Понятный бытовой пример",
                 "image_prompt": "Кристалл кварца рядом с датчиком давления",
@@ -263,10 +265,7 @@ async def test_generate_when_writing_json_is_invalid_should_retry_once() -> None
         json.dumps(
             {
                 "title": "Кварц",
-                "text": (
-                    "Кварц создаёт электрический заряд при сжатии, поэтому его "
-                    "используют в точных датчиках давления."
-                ),
+                "text": FACT_TEXT,
                 "source_urls": ["https://example.org/quartz"],
                 "reason": "Понятный бытовой пример",
                 "image_prompt": "Кристалл кварца рядом с датчиком давления",
@@ -319,10 +318,7 @@ async def test_generate_when_requesting_json_should_use_fast_model_and_large_bud
         json.dumps(
             {
                 "title": "Кварц",
-                "text": (
-                    "Кварц создаёт электрический заряд при сжатии, поэтому его "
-                    "используют в точных датчиках давления."
-                ),
+                "text": FACT_TEXT,
                 "source_urls": ["https://example.org/quartz"],
                 "reason": "Понятный бытовой пример",
                 "image_prompt": "Кристалл кварца рядом с датчиком давления",
@@ -377,10 +373,7 @@ async def test_generate_when_simplification_is_invalid_should_retry_plain_text()
         json.dumps(
             {
                 **common,
-                "text": (
-                    "Кварц создаёт электрический заряд при сжатии, поэтому его "
-                    "используют в точных датчиках давления."
-                ),
+                "text": FACT_TEXT,
             }
         ),
     ]
@@ -397,6 +390,6 @@ async def test_generate_when_simplification_is_invalid_should_retry_plain_text()
         "fact", "Наука простыми словами", [], {}, datetime.now(UTC)
     )
 
-    assert result["text"].startswith("Кварц создаёт электрический заряд при сжатии")
+    assert result["text"].startswith("Кварц создаёт электрический заряд, когда его")
     assert result["trace"]["plain_language_attempts"] == 2
     assert ai.chat_completion.await_count == 4

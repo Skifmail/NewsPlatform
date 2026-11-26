@@ -8,6 +8,12 @@ from zoneinfo import ZoneInfo
 MOSCOW: Final = ZoneInfo("Europe/Moscow")
 FACT_LIMIT: Final = 500
 NEWS_LIMIT: Final = 1000
+# Факт — это не заголовок, а короткая история с объяснением: две-три
+# фразы, которые читаются примерно за 10 секунд.
+FACT_MIN_SENTENCES: Final = 2
+FACT_MAX_SENTENCES: Final = 3
+FACT_MIN_WORDS: Final = 24
+FACT_MAX_WORDS: Final = 50
 PLAIN_SENTENCE_WORD_LIMIT: Final = 24
 PLAIN_SENTENCE_COMMA_LIMIT: Final = 1
 NEWS_MAX_AGE_DAYS: Final = 7
@@ -22,9 +28,13 @@ DEFAULT_RULES: Final = (
     "Читатель должен закончить с чувством, а не с вопросом «и что?»."
 )
 FACT_RULES: Final = (
-    "Один самостоятельный факт, одно предложение из 12–22 слов. "
-    "Одна ясная картина простыми словами. "
-    "Предложение оставляет удивление или ощущение масштаба, а не вопрос «и что?»."
+    "Один самостоятельный факт из двух-трёх коротких предложений, всего 24–50 слов. "
+    "Первое предложение — конкретная удивительная картина или результат. "
+    "Второе объясняет, почему это происходит: причина, механизм или следствие "
+    "простыми словами. Не присылай один заголовок без объяснения: читатель "
+    "должен понять суть за 10 секунд и удивиться. "
+    "Одна мысль в предложении, термин сразу объясняется. "
+    "Финал оставляет удивление или ощущение масштаба, а не вопрос «и что?»."
 )
 NEWS_RULES: Final = (
     "2–3 коротких предложения, каждое до 24 слов. "
@@ -107,10 +117,22 @@ def validate_text(text: str, kind: str) -> None:
     sentences = [
         part for part in re.split(r"[.!?…]+(?:\s+|$)", text.strip()) if part.strip()
     ]
-    if kind == "fact" and len(sentences) != 1:
-        raise SupplementError("Факт должен состоять из одного предложения")
+    if kind == "fact" and not (
+        FACT_MIN_SENTENCES <= len(sentences) <= FACT_MAX_SENTENCES
+    ):
+        raise SupplementError(
+            "Факт должен состоять из двух–трёх предложений с объяснением"
+        )
     if kind == "news" and not 2 <= len(sentences) <= 3:
         raise SupplementError("Новость должна состоять из двух–трёх предложений")
+    word_count = sum(
+        len(re.findall(r"[A-Za-zА-Яа-яЁё0-9]+(?:-[A-Za-zА-Яа-яЁё0-9]+)*", sentence))
+        for sentence in sentences
+    )
+    if kind == "fact" and not FACT_MIN_WORDS <= word_count <= FACT_MAX_WORDS:
+        raise SupplementError(
+            "Факт должен быть короткой историей из 24–50 слов, а не заголовком"
+        )
     for sentence in sentences:
         words = re.findall(r"[A-Za-zА-Яа-яЁё0-9]+(?:-[A-Za-zА-Яа-яЁё0-9]+)*", sentence)
         if (

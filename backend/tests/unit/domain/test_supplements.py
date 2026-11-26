@@ -41,16 +41,39 @@ def test_due_kind_when_invalid_clock_should_raise(clock: str) -> None:
         due_kind(datetime.now(UTC), clock, [0, 4], 2)
 
 
-@pytest.mark.parametrize("text", ["", "Факт. Второй факт.", "<b>Факт</b>", "x" * 501])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "<b>Факт</b>",
+        "x" * 501,
+        "Эйнштейн в 1926 году объяснил, почему чаинки собираются в центре дна.",
+    ],
+)
 def test_validate_text_when_fact_invalid_should_raise(text: str) -> None:
-    """Не пропускает пустой, длинный и многофразовый факт."""
+    """Не пропускает пустой, длинный и заголовок без объяснения."""
     with pytest.raises(SupplementError):
         validate_text(text, "fact")
 
 
+def test_validate_text_when_fact_has_explanation_should_allow() -> None:
+    """Факт с причиной и следствием проходит проверку."""
+    validate_text(
+        "Если размешать чай, чаинки сбегаются к центру дна. Вращение жидкости "
+        "сильнее у стенок, и обратный поток у дна несёт их внутрь. Та же физика "
+        "закручивает изгибы рек.",
+        "fact",
+    )
+
+
 def test_validate_text_when_decimal_should_keep_single_sentence() -> None:
     """Десятичная точка не разделяет предложения."""
-    validate_text("Измеренное значение составило 3.14 единицы.", "fact")
+    validate_text(
+        "Измеренное значение составило 3.14 единицы. Исследователи повторили "
+        "опыт трижды и получили такой же результат. Все три лаборатории "
+        "подтвердили эту цифру без каких-либо поправок.",
+        "fact",
+    )
 
 
 def test_validate_text_when_fact_is_expert_level_should_raise() -> None:
@@ -60,16 +83,17 @@ def test_validate_text_when_fact_is_expert_level_should_raise() -> None:
             "Физики из Университета Карнеги-Меллона обнаружили аномальный эффект "
             "Холла в плоскости низкоразмерной системы, показав, что электрический "
             "отклик возникает и при параллельном магнитном поле, что меняет "
-            "столетнее представление.",
+            "столетнее представление. Опыт повторили в трёх лабораториях.",
             "fact",
         )
 
 
 def test_validate_text_when_fact_is_plain_should_allow() -> None:
-    """Пропускает один короткий факт с одной понятной мыслью."""
+    """Пропускает короткий факт с понятным объяснением."""
     validate_text(
-        "Утконос находит добычу с закрытыми глазами, улавливая клювом слабые "
-        "электрические сигналы её мышц.",
+        "Утконос находит добычу с закрытыми глазами в мутной воде. Клюв "
+        "улавливает слабые электрические сигналы мышц добычи. Так зверь "
+        "охотится даже в полной темноте и тишине.",
         "fact",
     )
 
@@ -97,6 +121,8 @@ def test_rules_ask_for_a_feeling_instead_of_a_disclaimer() -> None:
     assert "и что?" in FACT_RULES
     assert "ограничения" not in NEWS_RULES
     assert "это только модель" in NEWS_RULES
+    assert "объясняет" in FACT_RULES
+    assert "заголовок" in FACT_RULES
 
 
 def test_publication_text_keeps_the_story_without_sources() -> None:
