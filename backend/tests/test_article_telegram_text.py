@@ -37,3 +37,24 @@ def test_build_article_truncates_to_user_caption_max() -> None:
     )
     assert len(text) <= TELEGRAM_USER_CAPTION_MAX
     assert len(text) >= TELEGRAM_USER_CAPTION_MAX - 50
+
+
+def test_build_article_does_not_duplicate_manual_text() -> None:
+    """Ручной пост хранит один текст в teaser и body — отправляем один раз."""
+    body = "<b>Заголовок</b>\n\nПервый абзац.\n\nВторой абзац."
+    text = build_article_telegram_text(
+        article_title=None,
+        teaser_html=body,
+        body_html=body,
+    )
+    assert text.count("Первый абзац") == 1
+    assert text.count("Второй абзац") == 1
+
+
+def test_build_article_dedupes_same_visible_text_with_other_markup() -> None:
+    text = build_article_telegram_text(
+        article_title=None,
+        teaser_html="<p>Один и тот же текст</p>",
+        body_html="Один и тот же текст",
+    )
+    assert text.count("Один и тот же текст") == 1

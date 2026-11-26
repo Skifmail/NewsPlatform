@@ -561,6 +561,18 @@ def to_telethon_html(text: str) -> str:
     return cleaned
 
 
+def _visible_text(html: str) -> str:
+    """Возвращает нормализованный видимый текст HTML для сравнения.
+
+    Args:
+        html: HTML-фрагмент.
+
+    Returns:
+        str: текст без тегов, лишних пробелов и с приведением к нижнему регистру.
+    """
+    return re.sub(r"\s+", " ", strip_html_tags(html)).strip().lower()
+
+
 def build_article_telegram_text(
     *,
     article_title: str | None,
@@ -586,6 +598,11 @@ def build_article_telegram_text(
     teaser = to_telethon_html((teaser_html or "").strip())
     body = to_telethon_html((body_html or "").strip())
     body = sanitize_article_body_html(body, teaser_html=teaser_html or "")
+
+    # Ручные посты в article-каналах хранят весь текст и в анонсе, и в теле.
+    # Не отправляем его дважды в одном сообщении.
+    if teaser and body and _visible_text(teaser) == _visible_text(body):
+        body = ""
 
     if teaser:
         parts.append(teaser)
