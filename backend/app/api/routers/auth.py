@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from app.api.deps import AuthDep
 from app.api.schemas.auth import LoginRequest, TokenResponse, UserResponse
 from app.core.config import get_settings
-from app.core.security import create_access_token
+from app.core.security import create_access_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -27,7 +27,8 @@ async def login(data: LoginRequest) -> TokenResponse:
     """
     settings = get_settings()
     user_ok = secrets.compare_digest(data.username, settings.admin_username)
-    pass_ok = secrets.compare_digest(data.password, settings.admin_password)
+    stored = settings.admin_password_hash or settings.admin_password
+    pass_ok = verify_password(data.password, stored)
     if not (user_ok and pass_ok):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

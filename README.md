@@ -8,7 +8,7 @@
 
 ```bash
 cp .env.example .env
-# Заполните DEEPSEEK_API_KEY, ADMIN_USERNAME/ADMIN_PASSWORD, TELEGRAM_BOT_TOKEN и др.
+# Заполните DEEPSEEK_API_KEY, ADMIN_USERNAME/ADMIN_PASSWORD_HASH, TELEGRAM_BOT_TOKEN и др.
 
 docker compose up -d --build
 docker compose exec backend alembic upgrade head
@@ -17,7 +17,7 @@ docker compose exec backend python scripts/seed_data.py
 
 - Панель: http://localhost:3000 (или http://localhost через nginx)
 - API docs: http://localhost:8000/docs
-- Вход в панель: логин/пароль из `ADMIN_USERNAME` и `ADMIN_PASSWORD` в `.env`
+- Вход в панель: логин `ADMIN_USERNAME` и пароль, хеш которого в `ADMIN_PASSWORD_HASH` (`.env`)
 
 ### Локально без Docker
 

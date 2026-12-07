@@ -11,7 +11,7 @@
 
 Для остальных эндпоинтов: заголовок `Authorization: Bearer <token>`
 
-Логин и пароль задаются в `.env`: `ADMIN_USERNAME`, `ADMIN_PASSWORD`.
+Логин задаётся в `ADMIN_USERNAME`, пароль хранится scrypt-хешем в `ADMIN_PASSWORD_HASH` (см. `scripts/hash_admin_password.py`). Открытый `ADMIN_PASSWORD` поддерживается как legacy-вариант для локальной разработки.
 
 ## Сырые материалы (до AI)
 

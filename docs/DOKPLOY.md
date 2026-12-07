@@ -136,7 +136,7 @@ openssl rand -base64 24       # DB_PASSWORD
 
 ```env
 DEBUG=false
-ADMIN_PASSWORD=<надёжный пароль>
+ADMIN_PASSWORD_HASH=<scrypt-хеш: python scripts/hash_admin_password.py>
 ```
 
 ### 3.4. Первый деплой (пустая БД)
@@ -210,7 +210,7 @@ docker compose -f docker-compose.prod.yml exec -it celery_worker \
 | Проверка                                   | Ожидание                             |
 | -------------------------------------------------- | -------------------------------------------- |
 | `https://panel.yourdomain.com`                   | Страница входа                  |
-| Логин`ADMIN_USERNAME` / `ADMIN_PASSWORD`  | Успешный вход                    |
+| Логин`ADMIN_USERNAME` / пароль к `ADMIN_PASSWORD_HASH` | Успешный вход |
 | Очередь / Каналы / История     | Данные из дампа на месте |
 | **Jobs** → активные задачи    | Celery worker отвечает               |
 | Публикация тестового поста | Telegram/VK/MAX работают             |

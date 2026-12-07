@@ -135,7 +135,11 @@ class Settings(BaseSettings):
     # App / панель управления
     secret_key: str = "change_me"
     admin_username: str = "admin"
-    admin_password: str = "admin"
+    # Рекомендуемый способ: scrypt-хеш из `scripts/hash_admin_password.py`.
+    admin_password_hash: str = ""
+    # Устаревший способ — открытый пароль. Оставлен для локальной разработки,
+    # используется только если `ADMIN_PASSWORD_HASH` не задан.
+    admin_password: str = ""
     debug: bool = False
     log_level: str = "INFO"
     retention_days: int = 30

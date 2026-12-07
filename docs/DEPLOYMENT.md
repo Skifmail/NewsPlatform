@@ -27,7 +27,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 - `DATABASE_URL`, `REDIS_URL`
 - `DEEPSEEK_API_KEY`
-- `ADMIN_USERNAME`, `ADMIN_PASSWORD` — вход в панель
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` — вход в панель (хеш: `python scripts/hash_admin_password.py`)
 - `TELEGRAM_BOT_TOKEN` — для публикации
 
 Опционально:
@@ -103,13 +103,13 @@ cd frontend && npm install && npm run dev
 
 - Панель: http://127.0.0.1:5173
 - API docs: http://127.0.0.1:8000/docs
-- Вход в панель: `ADMIN_USERNAME` / `ADMIN_PASSWORD` из `.env`
+- Вход в панель: `ADMIN_USERNAME` и пароль, хеш которого лежит в `ADMIN_PASSWORD_HASH`
 
 ### Ошибки при локальном запуске
 
 | Симптом | Причина | Решение |
 |--------|---------|---------|
-| `401 Unauthorized` | Не вошли или неверный логин/пароль | Войдите на `/login`; проверьте `ADMIN_USERNAME` и `ADMIN_PASSWORD` в `.env` |
+| `401 Unauthorized` | Не вошли или неверный логин/пароль | Войдите на `/login`; проверьте `ADMIN_USERNAME` и `ADMIN_PASSWORD_HASH` в `.env` |
 | `attached to a different loop` в celery_worker | Старый пул asyncpg после `asyncio.run` | Пересоберите worker (`docker compose up -d --build celery_worker`); в коде после каждой задачи вызывается `engine.dispose()` |
 | AI: «плейсхолдер sk-...» при валидном ключе в `.env` | `docker compose restart` **не** подхватывает новый `.env` | После правки `.env`: `docker compose up -d --force-recreate backend celery_worker celery_beat` |
 | Парсинг Telegram: 0 постов | Не заданы `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_PHONE` | Заполните в `.env` или используйте RSS/Web источники |
