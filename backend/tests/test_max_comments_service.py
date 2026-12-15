@@ -54,10 +54,55 @@ def test_extract_sender_fields_handles_user_and_channel() -> None:
     assert ch_bot is False
 
 
-def test_comment_ai_prompt_enforces_anti_ai_and_max_limits() -> None:
-    assert "Спасибо за ваш комментарий" in _COMMENT_AI_SYSTEM_PROMPT
-    assert "гиперссылок" in _COMMENT_AI_SYSTEM_PROMPT
-    assert "Не выдумывай цифры" in _COMMENT_AI_SYSTEM_PROMPT
+def test_comment_ai_prompt_enforces_conversational_anti_pedantic_and_max_limits() -> (
+    None
+):
+    from datetime import UTC, datetime
+
+    from app.api.schemas.max_comments import MaxThreadMessageItem
+    from app.services.max_comments_service import (
+        _TONE_INSTRUCTIONS,
+        MaxCommentsService,
+    )
+
+    assert "Спасибо за комментарий" in _COMMENT_AI_SYSTEM_PROMPT
+    assert "ссылок (http/https)" in _COMMENT_AI_SYSTEM_PROMPT
+    assert "ДУШНИЛУ" in _COMMENT_AI_SYSTEM_PROMPT
+    assert "Судя по тексту" in _COMMENT_AI_SYSTEM_PROMPT
+    assert "witty" in _TONE_INSTRUCTIONS
+
+    formatted = MaxCommentsService._format_discussion_for_prompt(
+        [
+            MaxThreadMessageItem(
+                id=1,
+                comment_mid="m1",
+                sender_name="Александр",
+                is_own_reply=False,
+                text="Высота орбиты была 15 км.",
+                created_at=datetime.now(UTC),
+            ),
+            MaxThreadMessageItem(
+                id=4,
+                comment_mid="m2",
+                sender_name="Мы (автор канала)",
+                is_own_reply=True,
+                text="Снимков привезли массу.",
+                created_at=datetime.now(UTC),
+            ),
+            MaxThreadMessageItem(
+                id=10,
+                comment_mid="m3",
+                sender_name="Александр",
+                is_own_reply=False,
+                text="Есть крутая серия фильмов блогера Сурена «Мимо Луны»!",
+                created_at=datetime.now(UTC),
+            ),
+        ],
+        current_comment_id=10,
+    )
+    assert "[Читатель Александр]: Высота орбиты была 15 км." in formatted
+    assert "[Мы (автор канала)]: Снимков привезли массу." in formatted
+    assert "ТЕКУЩАЯ РЕПЛИКА, НА КОТОРУЮ ОТВЕЧАЕМ" in formatted
 
 
 async def test_comment_ai_draft_async_job_lifecycle(monkeypatch: Any) -> None:

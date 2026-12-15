@@ -5,8 +5,19 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-CommentReplyTone = Literal["editorial", "factual", "friendly"]
+CommentReplyTone = Literal["editorial", "witty", "friendly", "factual"]
 CommentStatusFilter = Literal["new", "replied", "ignored", "deleted", "all"]
+
+
+class MaxThreadMessageItem(BaseModel):
+    """Одна реплика в общей ветке обсуждения под постом MAX."""
+
+    id: int
+    comment_mid: str
+    sender_name: str
+    is_own_reply: bool = False
+    text: str
+    created_at: datetime
 
 
 class MaxCommentSettingsResponse(BaseModel):
@@ -81,6 +92,7 @@ class MaxCommentItemResponse(BaseModel):
     auto_reply_error: str | None = None
 
     comment_created_at: datetime
+    thread_comments: list[MaxThreadMessageItem] = Field(default_factory=list)
 
 
 class ReplyToMaxCommentRequest(BaseModel):

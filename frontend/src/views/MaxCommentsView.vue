@@ -85,9 +85,10 @@
             :disabled="savingSettings"
             @change="saveSettings()"
           >
-            <option value="editorial">В стиле канала (с иронией)</option>
-            <option value="factual">Строго по фактам поста</option>
-            <option value="friendly">Коротко и вовлекающе</option>
+            <option value="editorial">Живой диалог (с иронией)</option>
+            <option value="witty">Остроумно / с шуткой</option>
+            <option value="friendly">Тепло поддержать беседу</option>
+            <option value="factual">Спокойно по делу</option>
           </select>
         </label>
       </div>
@@ -196,6 +197,33 @@
             </p>
           </div>
 
+          <div
+            v-if="activeComment.thread_comments && activeComment.thread_comments.length > 1"
+            class="thread-history-box"
+          >
+            <div class="thread-history-head">
+              Вся дискуссия под этим постом ({{ activeComment.thread_comments.length }}):
+              <span class="thread-history-sub">ИИ учитывает всю переписку ниже при ответе</span>
+            </div>
+            <div class="thread-history-list">
+              <div
+                v-for="msg in activeComment.thread_comments"
+                :key="`${msg.id}-${msg.comment_mid}`"
+                class="thread-msg"
+                :class="{
+                  'thread-msg-own': msg.is_own_reply,
+                  'thread-msg-current': msg.id === activeComment.id,
+                }"
+              >
+                <div class="thread-msg-meta">
+                  <span class="thread-msg-author">{{ msg.sender_name }}</span>
+                  <span class="thread-msg-time">{{ formatDate(msg.created_at) }}</span>
+                </div>
+                <div class="thread-msg-text">{{ msg.text }}</div>
+              </div>
+            </div>
+          </div>
+
           <div class="reader-comment-box">
             <div class="reader-head">
               <div class="reader-identity">
@@ -260,7 +288,9 @@
           <div class="composer-box">
             <div class="ai-generator-bar">
               <div class="ai-bar-top">
-                <span class="ai-bar-label">ИИ-генератор ответа (по тексту и фактам поста):</span>
+                <span class="ai-bar-label">
+                  ИИ-генератор живого ответа (учитывает пост и всю дискуссию выше):
+                </span>
                 <div class="tone-pills">
                   <button
                     v-for="t in toneOptions"
@@ -396,9 +426,10 @@ const statusTabs = computed(() => [
 ])
 
 const toneOptions = [
-  { value: 'editorial', label: 'В стиле канала' },
-  { value: 'factual', label: 'По фактам поста' },
-  { value: 'friendly', label: 'Коротко / с вопросом' },
+  { value: 'editorial', label: 'Живой диалог' },
+  { value: 'witty', label: 'С шуткой / иронией' },
+  { value: 'friendly', label: 'Поддержать беседу' },
+  { value: 'factual', label: 'Спокойно по делу' },
 ]
 
 function showToast(msg) {
@@ -1038,6 +1069,72 @@ onBeforeUnmount(() => {
   line-height: 1.45;
   color: var(--text-secondary);
   margin: 0;
+}
+
+.thread-history-box {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+.thread-history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.thread-history-sub {
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.thread-history-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.thread-msg {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  border-left: 2px solid rgba(148, 163, 184, 0.35);
+}
+.thread-msg-own {
+  background: rgba(16, 185, 129, 0.07);
+  border-left-color: rgba(16, 185, 129, 0.55);
+}
+.thread-msg-current {
+  background: rgba(79, 140, 255, 0.12);
+  border-left-color: rgba(79, 140, 255, 0.85);
+}
+.thread-msg-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.thread-msg-author {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.thread-msg-own .thread-msg-author {
+  color: #6ee7b7;
+}
+.thread-msg-time {
+  color: var(--text-secondary);
+}
+.thread-msg-text {
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: pre-wrap;
 }
 
 .reader-comment-box {

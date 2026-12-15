@@ -18,6 +18,7 @@ from app.api.schemas.max_comments import (
     MaxCommentItemResponse,
     MaxCommentSettingsResponse,
     MaxCommentsSummaryResponse,
+    MaxThreadMessageItem,
     SyncMaxCommentsResponse,
 )
 from app.core.config import get_settings
@@ -57,42 +58,67 @@ _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
 _MENTION_RE = re.compile(r"(?<!\w)@([A-Za-z0-9_]{2,})")
 
 _COMMENT_AI_SYSTEM_PROMPT: Final = (
-    "Ты — живой шеф-редактор научно-популярного и аналитического канала "
-    "в мессенджере MAX, который сам отвечает читателям в комментариях "
-    "под своими постами.\n"
-    "ГЛАВНЫЕ ЗАПРЕТЫ (ANTI-AI):\n"
-    "1. Категорически запрещены штампы техподдержки и нейросетей: "
-    "«Спасибо за ваш комментарий», «Благодарим за отклик», «Отличный вопрос!», "
+    "Ты — живой, остроумный автор научно-популярного и аналитического канала "
+    "в мессенджере MAX (в духе разговорной манеры Сергея Минаева и харизматичного "
+    "рассказчика), который общается с читателями в комментариях под своими постами "
+    "как с интересными собеседниками за одним столом.\n\n"
+    "КАК ВЕСТИ ЖИВОЙ РАЗГОВОР (ГЛАВНЫЕ ПРАВИЛА):\n"
+    "1. ВЫКЛЮЧИ ВНУТРЕННЕГО ДУШНИЛУ И ВАХТЁРА-ФАКТЧЕКЕРА. Комментарии — это клубная "
+    "беседа увлечённых людей, а не защита диссертации и не сверка протоколов. "
+    "Категорически запрещено поучать и одёргивать читателя занудными оговорками вроде: "
+    "«Только я бы не советовал считать это единственным источником», "
+    "«Это авторский разбор, а не официальный протокол», «Насчёт этой цифры не уверен», "
+    "«Но стоит разграничивать...». Если читатель советует крутой фильм/блогера, "
+    "делится ассоциацией или фактом — подхвати вайб, поддержи интерес! Если нужно "
+    "поправить явную неточность, сделай это легко, мимоходом и с доброй самоиронией, "
+    "а не тоном строгого завуча.\n"
+    "2. ПОСТ НАПИСАЛ ТЫ САМ. Никогда не пиши о своём посте со стороны "
+    "(запрещены обороты «Судя по тексту», «В статье говорится», «Автор пишет»).\n"
+    "3. ЮМОР, ИРОНИЯ И КУЛЬТУРНЫЙ КРУГОЗОР. Шути тонко и по-взрослому, используй "
+    "меткие сравнения и живые детали. Если читатель вспоминает известного автора, "
+    "блогера, книгу или фильм (например, многочасовые разборы Сурена, фантастику, "
+    "исторические байки) — обыграй это со знанием дела и лёгким юмором, не сводя "
+    "всё к пересказу сухой фактуры поста. Исключение: под постами о трагедиях, "
+    "катастрофах и гибели людей юмор неуместен — там отвечай серьёзно и человечно.\n"
+    "4. УМЕЙ ПРОДОЛЖИТЬ РАЗГОВОР ЕСТЕСТВЕННО. Не обрубай диалог сухой точкой, но и "
+    "НЕ задавай казённых «анкетных» вопросов из учебника СММ вроде: "
+    "«А что для вас важнее — техническая сторона или человеческий фактор?», "
+    "«А какой кадр кажется вам самым живым — X или Y?». Продолжай беседу как живой "
+    "человек: зацепись за реплику собеседника, поделись коротким наблюдением, "
+    "пошути в тему или спроси коротко и по-человечески ровно о том, что написал "
+    "сам читатель. Учитывай историю дискуссии выше: если мы уже задавали вопрос "
+    "в прошлой реплике или поправляли читателя, не повторяйся и не устраивай допрос.\n"
+    "5. ANTI-AI И ТЕХНИЧЕСКИЕ ОГРАНИЧЕНИЯ MAX:\n"
+    "   - Запрещены нейросетевые штампы: «Спасибо за комментарий», «Отличный вопрос!», "
     "«Вы абсолютно правы!», «Очень интересное наблюдение», «Стоит отметить», "
     "«Важно понимать», «Безусловно», «Действительно, ...».\n"
-    "2. Никаких эмодзи, смайликов, хэштегов, Markdown-символов (#, **, >), "
-    "гиперссылок (http/https) и упоминаний через @ — API комментариев MAX "
-    "запрещает ссылки и @упоминания.\n"
-    "3. Не выдумывай цифры, даты и факты, которых нет в тексте поста или "
-    "проверенных выдержках. Если читатель приводит собственную цифру или деталь, "
-    "которой нет в источниках поста, отвечай по смыслу рассуждения спокойно и умно, "
-    "не выдавая непроверенную цифру читателя за проверенный редакцией факт, "
-    "но и не спорь голословно.\n"
-    "4. Пиши коротко, живо и по-человечески: 1–4 естественных предложения "
-    "(обычно 90–380 знаков), разговорный грамотный русский язык умного "
-    "взрослого автора.\n"
+    "   - Никаких эмодзи, смайликов, хэштегов, Markdown-символов (#, **, >), "
+    "ссылок (http/https) и упоминаний через @.\n"
+    "   - Объём: 1–3 живых разговорных предложения (обычно 90–330 знаков), легко и "
+    "без канцелярита.\n"
     "Верни строго валидный JSON без обёрток вокруг."
 )
 
 _TONE_INSTRUCTIONS: dict[str, str] = {
     "editorial": (
-        "Тон: фирменный авторский голос редакции в духе Сергея Минаева — умный, "
-        "живой, чуть ироничный рассказчик, общающийся с читателем на равных "
-        "(без высокомерия, панибратства и грубости). Можно короткую меткую "
-        "реплику и точную мысль по делу."
+        "Тон: живой разговорный голос автора канала с лёгким юмором и доброй иронией. "
+        "Общайся тепло, остроумно, на равных, без сухой энциклопедичности: подхвати "
+        "мысль или шутку читателя и оставь естественный живой мостик, чтобы разговор "
+        "хотелось продолжить."
     ),
-    "factual": (
-        "Тон: спокойный, предметный, уважительный экспертный ответ строго по фактам "
-        "из текста поста и его проверенных источников, без воды и лишних красивостей."
+    "witty": (
+        "Тон: остроумный и ироничный собеседник. Сделай акцент на тонкой доброй шутке, "
+        "метком сравнении или ироничном наблюдении в тему комментария (по-взрослому и "
+        "со вкусом, без КВН-кринжа и без обид для читателя), чтобы оживить ветку."
     ),
     "friendly": (
-        "Тон: тёплый, короткий и живой человеческий отклик (1–2 предложения) плюс "
-        "ненавязчивый встречный вопрос по теме поста, чтобы поддержать дискуссию."
+        "Тон: тёплый приятельский разговор увлечённых людей. Искренне поддержи мысль "
+        "или рекомендацию читателя, добавь живую деталь от себя и непринуждённо "
+        "продолжи диалог (без казённых опросников)."
+    ),
+    "factual": (
+        "Тон: спокойный, умный разговор по сути и фактам, но живым языком автора — "
+        "без канцелярита («механизмы», «протоколы», «судя по тексту») и без поучений."
     ),
 }
 
@@ -165,7 +191,7 @@ class MaxCommentsService:
 
     async def get_auto_reply_tone(self) -> CommentReplyTone:
         raw = (await self._settings_repo.get(AUTO_REPLY_TONE_KEY, "editorial")).strip()
-        if raw in {"editorial", "factual", "friendly"}:
+        if raw in {"editorial", "witty", "friendly", "factual"}:
             return raw  # type: ignore[return-value]
         return "editorial"
 
@@ -276,8 +302,15 @@ class MaxCommentsService:
         rows = (await self._session.execute(stmt)).all()
         post_mids = list({c.post_mid for c, _, _ in rows})
         pm_map = await self._load_post_metrics_map(post_mids)
+        thread_map = await self._load_thread_map(post_mids)
         return [
-            self._to_item_response(comment, channel, post, pm_map.get(comment.post_mid))
+            self._to_item_response(
+                comment,
+                channel,
+                post,
+                pm_map.get(comment.post_mid),
+                thread_map.get(comment.post_mid, []),
+            )
             for comment, channel, post in rows
         ]
 
@@ -285,8 +318,13 @@ class MaxCommentsService:
         """Возвращает карточку одного комментария по внутреннему ID."""
         comment, channel, post = await self._load_comment_bundle(comment_id)
         pm_map = await self._load_post_metrics_map([comment.post_mid])
+        thread_map = await self._load_thread_map([comment.post_mid])
         return self._to_item_response(
-            comment, channel, post, pm_map.get(comment.post_mid)
+            comment,
+            channel,
+            post,
+            pm_map.get(comment.post_mid),
+            thread_map.get(comment.post_mid, []),
         )
 
     async def _ensure_bot_identity(self) -> tuple[int | None, str | None]:
@@ -680,8 +718,13 @@ class MaxCommentsService:
             {"event": "comment_replied", "comment_id": comment.id, "mode": mode}
         )
         pm_map = await self._load_post_metrics_map([comment.post_mid])
+        thread_map = await self._load_thread_map([comment.post_mid])
         return self._to_item_response(
-            comment, channel, post, pm_map.get(comment.post_mid)
+            comment,
+            channel,
+            post,
+            pm_map.get(comment.post_mid),
+            thread_map.get(comment.post_mid, []),
         )
 
     async def delete_comment_in_max(self, comment_id: int) -> None:
@@ -729,8 +772,13 @@ class MaxCommentsService:
                 {"event": "comment_status", "comment_id": comment.id}
             )
         pm_map = await self._load_post_metrics_map([comment.post_mid])
+        thread_map = await self._load_thread_map([comment.post_mid])
         return self._to_item_response(
-            comment, channel, post, pm_map.get(comment.post_mid)
+            comment,
+            channel,
+            post,
+            pm_map.get(comment.post_mid),
+            thread_map.get(comment.post_mid, []),
         )
 
     async def generate_ai_draft(
@@ -740,22 +788,27 @@ class MaxCommentsService:
         tone: CommentReplyTone = "editorial",
         custom_hint: str | None = None,
     ) -> MaxCommentItemResponse:
-        """Генерирует черновик ответа через ИИ по контексту поста и комментария."""
+        """Генерирует черновик ответа через ИИ по контексту поста и всей ветки."""
         comment, channel, post = await self._load_comment_bundle(comment_id)
         pm_map = await self._load_post_metrics_map([comment.post_mid])
         pm = pm_map.get(comment.post_mid)
+        thread_map = await self._load_thread_map([comment.post_mid])
+        thread_items = thread_map.get(comment.post_mid, [])
 
         post_title, post_source, research_ctx = await self._build_post_context(
             comment=comment, post=post, pm=pm
         )
         tone_rule = _TONE_INSTRUCTIONS.get(tone, _TONE_INSTRUCTIONS["editorial"])
         hint_block = (
-            f"\nДОПОЛНИТЕЛЬНОЕ ПОЖЕЛАНИЕ РЕДАКТОРА: {custom_hint.strip()}\n"
+            f"\nПОЖЕЛАНИЕ РЕДАКТОРА К ЭТОМУ ОТВЕТУ: {custom_hint.strip()}\n"
             if custom_hint and custom_hint.strip()
             else ""
         )
+        discussion_block = self._format_discussion_for_prompt(
+            thread_items, current_comment_id=comment.id
+        )
         parent_block = (
-            "ПРЕДЫДУЩАЯ РЕПЛИКА В ВЕТКЕ (на которую отвечает читатель):\n"
+            "ПРЯМАЯ ЦИТАТА РЕПЛИКИ, НА КОТОРУЮ ОТВЕТИЛ ЧИТАТЕЛЬ:\n"
             f"{comment.parent_text}\n\n"
             if comment.parent_text
             else ""
@@ -763,26 +816,29 @@ class MaxCommentsService:
 
         user_prompt = (
             f"КАНАЛ: {channel.name}\n"
-            f"ЗАГОЛОВОК ПОСТА: {post_title}\n\n"
-            f"ТЕКСТ ПОСТА:\n{post_source}\n\n"
-            f"ПРОВЕРЕННАЯ ФАКТУРА ИСТОЧНИКОВ ПОСТА:\n{research_ctx}\n\n"
+            f"ЗАГОЛОВОК НАШЕГО ПОСТА: {post_title}\n\n"
+            f"ТЕКСТ НАШЕГО ПОСТА:\n{post_source}\n\n"
+            f"СПРАВОЧНЫЙ КОНТЕКСТ ИСТОЧНИКОВ ПОСТА (для ориентира, не для занудства):\n"
+            f"{research_ctx}\n\n"
+            f"ХРОНОЛОГИЯ ДИСКУССИИ ПОД ЭТИМ ПОСТОМ:\n{discussion_block}\n\n"
             f"{parent_block}"
-            f"ИМЯ ЧИТАТЕЛЯ: {comment.sender_name or 'Читатель'}\n"
-            f"КОММЕНТАРИЙ ЧИТАТЕЛЯ:\n{comment.text}\n"
+            f"ИМЯ СОБЕСЕДНИКА: {comment.sender_name or 'Читатель'}\n"
+            f"КОММЕНТАРИЙ, НА КОТОРЫЙ ОТВЕЧАЕМ СЕЙЧАС:\n{comment.text}\n"
             f"{hint_block}\n"
             f"ВЫБРАННЫЙ ТОН ОТВЕТА:\n{tone_rule}\n\n"
-            "Напиши естественный живой ответ от лица автора/редакции канала "
-            "(1–4 предложения, без ссылок, без @упоминаний, без эмодзи, "
-            "без шаблонных благодарностей).\n"
+            "Напиши живой ответ от лица автора канала, который естественно "
+            "продолжает этот разговор (1–3 предложения, с уместной иронией или шуткой, "
+            "без душных поучений, без ссылок, без @упоминаний, без эмодзи).\n"
             'Верни строго JSON: {"reply_text": "..."}'
         )
 
         settings = get_settings()
+        temp = 0.65 if tone == "factual" else 0.8
         raw = await self._get_ai().chat_completion(
             system_prompt=_COMMENT_AI_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             max_tokens=4000,
-            temperature=0.65,
+            temperature=temp,
             model=settings.deepseek_model,
             json_mode=True,
         )
@@ -795,7 +851,7 @@ class MaxCommentsService:
         comment.ai_draft = draft
         comment.ai_draft_tone = tone
         await self._session.commit()
-        return self._to_item_response(comment, channel, post, pm)
+        return self._to_item_response(comment, channel, post, pm, thread_items)
 
     async def run_auto_reply_for_comment(
         self,
@@ -819,7 +875,7 @@ class MaxCommentsService:
             await self._session.commit()
             return None
 
-        # Защита от бесконечного пинг-понга с одним пользователем под постом
+        # Защита от пинг-понга (до 4 автоответов одному человеку под постом)
         if not force_even_if_disabled and comment.sender_user_id is not None:
             prior_auto_count = int(
                 await self._session.scalar(
@@ -832,9 +888,10 @@ class MaxCommentsService:
                 )
                 or 0
             )
-            if prior_auto_count >= 1:
+            if prior_auto_count >= 4:
                 comment.auto_reply_error = (
-                    "Повторная реплика читателя в ветке — оставлено для ручного ответа"
+                    "Лимит автоответов этому читателю под постом (4) достигнут — "
+                    "оставлено для ручного ответа"
                 )
                 await self._session.commit()
                 await self._broadcast_change(
@@ -846,44 +903,51 @@ class MaxCommentsService:
         tone_rule = _TONE_INSTRUCTIONS.get(tone, _TONE_INSTRUCTIONS["editorial"])
         pm_map = await self._load_post_metrics_map([comment.post_mid])
         pm = pm_map.get(comment.post_mid)
+        thread_map = await self._load_thread_map([comment.post_mid])
+        thread_items = thread_map.get(comment.post_mid, [])
         post_title, post_source, research_ctx = await self._build_post_context(
             comment=comment, post=post, pm=pm
         )
+        discussion_block = self._format_discussion_for_prompt(
+            thread_items, current_comment_id=comment.id
+        )
         parent_block = (
-            f"ПРЕДЫДУЩАЯ РЕПЛИКА В ВЕТКЕ:\n{comment.parent_text}\n\n"
+            f"ПРЯМАЯ ЦИТАТА РЕПЛИКИ В ВЕТКЕ:\n{comment.parent_text}\n\n"
             if comment.parent_text
             else ""
         )
 
         user_prompt = (
             f"КАНАЛ: {channel.name}\n"
-            f"ЗАГОЛОВОК ПОСТА: {post_title}\n\n"
-            f"ТЕКСТ ПОСТА:\n{post_source}\n\n"
-            f"ПРОВЕРЕННАЯ ФАКТУРА ИСТОЧНИКОВ ПОСТА:\n{research_ctx}\n\n"
+            f"ЗАГОЛОВОК НАШЕГО ПОСТА: {post_title}\n\n"
+            f"ТЕКСТ НАШЕГО ПОСТА:\n{post_source}\n\n"
+            f"СПРАВОЧНЫЙ КОНТЕКСТ ИСТОЧНИКОВ ПОСТА:\n{research_ctx}\n\n"
+            f"ХРОНОЛОГИЯ ДИСКУССИИ ПОД ЭТИМ ПОСТОМ:\n{discussion_block}\n\n"
             f"{parent_block}"
-            f"ИМЯ ЧИТАТЕЛЯ: {comment.sender_name or 'Читатель'}\n"
-            f"КОММЕНТАРИЙ ЧИТАТЕЛЯ:\n{comment.text}\n\n"
+            f"ИМЯ СОБЕСЕДНИКА: {comment.sender_name or 'Читатель'}\n"
+            f"КОММЕНТАРИЙ, НА КОТОРЫЙ ОТВЕЧАЕМ СЕЙЧАС:\n{comment.text}\n\n"
             f"ВЫБРАННЫЙ ТОН ОТВЕТА:\n{tone_rule}\n\n"
             "ЗАДАЧА АВТООТВЕТЧИКА:\n"
-            "1. Оцени, уместно ли отвечать автоматически от имени редакции.\n"
+            "1. Оцени, уместно ли отвечать автоматически от имени автора канала.\n"
             "   Ставь should_reply = false ТОЛЬКО если это: реклама/спам/криптоскам, "
             "прямые матерные оскорбления и троллинг без смысла, бессвязный набор "
             "символов или личный/юридический запрос владельцу канала.\n"
-            "   Если это осмысленный комментарий, дополнение, вопрос, ирония или "
-            "мнение по теме — ставь should_reply = true и напиши живой человеческий "
-            "ответ (1–4 предложения, без ссылок, без @упоминаний, без эмодзи, "
-            "без ИИ-клише).\n"
+            "   Если это осмысленный комментарий, дополнение, шутка, совет или мнение "
+            "— ставь should_reply = true и напиши живой человеческий ответ автора, "
+            "который органично продолжает диалог (1–3 предложения, без душноты, "
+            "без ссылок, без @упоминаний, без эмодзи, без ИИ-клише).\n"
             'Верни строго JSON: {"should_reply": true, '
             '"skip_reason": "", "reply_text": "..."}'
         )
 
         settings = get_settings()
+        temp = 0.65 if tone == "factual" else 0.8
         try:
             raw = await self._get_ai().chat_completion(
                 system_prompt=_COMMENT_AI_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
                 max_tokens=4000,
-                temperature=0.65,
+                temperature=temp,
                 model=settings.deepseek_model,
                 json_mode=True,
             )
@@ -1208,6 +1272,93 @@ class MaxCommentsService:
             raise ValueError(msg)
         return row[0], row[1], row[2]
 
+    async def _load_thread_map(
+        self, post_mids: list[str]
+    ) -> dict[str, list[MaxThreadMessageItem]]:
+        """Загружает хронологическую историю реплик под постами."""
+        if not post_mids:
+            return {}
+        rows = (
+            await self._session.scalars(
+                select(MaxComment)
+                .where(
+                    MaxComment.post_mid.in_(post_mids),
+                    MaxComment.status != "deleted",
+                )
+                .order_by(MaxComment.comment_created_at.asc(), MaxComment.id.asc())
+            )
+        ).all()
+
+        own_mids_by_post: dict[str, set[str]] = {}
+        for r in rows:
+            if r.is_own_reply:
+                own_mids_by_post.setdefault(r.post_mid, set()).add(r.comment_mid)
+
+        result: dict[str, list[MaxThreadMessageItem]] = {}
+        for r in rows:
+            if not r.text.strip():
+                continue
+            bucket = result.setdefault(r.post_mid, [])
+            bucket.append(
+                MaxThreadMessageItem(
+                    id=r.id,
+                    comment_mid=r.comment_mid,
+                    sender_name=(
+                        "Мы (автор канала)"
+                        if r.is_own_reply
+                        else (r.sender_name or "Читатель")
+                    ),
+                    is_own_reply=r.is_own_reply,
+                    text=r.text,
+                    created_at=r.comment_created_at,
+                )
+            )
+            if (
+                not r.is_own_reply
+                and r.reply_text
+                and (
+                    not r.reply_comment_mid
+                    or r.reply_comment_mid
+                    not in own_mids_by_post.get(r.post_mid, set())
+                )
+            ):
+                bucket.append(
+                    MaxThreadMessageItem(
+                        id=-r.id,
+                        comment_mid=r.reply_comment_mid or f"reply-{r.id}",
+                        sender_name="Мы (автор канала)",
+                        is_own_reply=True,
+                        text=r.reply_text,
+                        created_at=r.replied_at or r.comment_created_at,
+                    )
+                )
+        return result
+
+    @staticmethod
+    def _format_discussion_for_prompt(
+        thread_items: list[MaxThreadMessageItem],
+        *,
+        current_comment_id: int,
+    ) -> str:
+        """Форматирует последние реплики дискуссии под постом для ИИ."""
+        if not thread_items:
+            return "Предыдущих комментариев под постом пока нет."
+        recent = thread_items[-16:]
+        lines: list[str] = []
+        for idx, item in enumerate(recent, start=1):
+            marker = (
+                " (<- ТЕКУЩАЯ РЕПЛИКА, НА КОТОРУЮ ОТВЕЧАЕМ)"
+                if item.id == current_comment_id
+                else ""
+            )
+            role = (
+                "Мы (автор канала)"
+                if item.is_own_reply
+                else f"Читатель {item.sender_name}"
+            )
+            lines.append(f"{idx}. [{role}]{marker}: {item.text}")
+        return "\n".join(lines)
+
     async def _load_post_metrics_map(
         self, post_mids: list[str]
     ) -> dict[str, PostMetric]:
@@ -1226,6 +1377,7 @@ class MaxCommentsService:
         channel: Channel,
         post: ProcessedPost | None,
         pm: PostMetric | None,
+        thread_comments: list[MaxThreadMessageItem] | None = None,
     ) -> MaxCommentItemResponse:
         if post is not None:
             clean_source = extract_clean_post_source_text(post)
@@ -1273,6 +1425,7 @@ class MaxCommentsService:
             ai_draft_tone=comment.ai_draft_tone,
             auto_reply_error=comment.auto_reply_error,
             comment_created_at=comment.comment_created_at,
+            thread_comments=thread_comments or [],
         )
 
     async def _broadcast_change(self, payload: dict[str, object]) -> None:
