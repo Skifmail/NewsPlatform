@@ -251,7 +251,7 @@
 
             <label class="field-block">
               <span class="field-label">
-                Основной текст Markdown ({{ currentBlock.body_markdown.length }} симв.)
+                Основной текст ({{ currentBlock.body_markdown.length }} симв.)
               </span>
               <textarea v-model="currentBlock.body_markdown" rows="13" class="input mono-area" />
             </label>
@@ -537,12 +537,8 @@ async function copyField(text, label) {
 
 async function copyFullArticle() {
   const b = currentBlock.value
-  const divider = activePlatform.value === 'pikabu' ? '---' : '—'
-  const parts = [b.lead?.trim(), b.body_markdown?.trim()].filter(Boolean)
-  const full = b.cta?.trim()
-    ? `${parts.join('\n\n')}\n\n${divider}\n\n${b.cta.trim()}`
-    : parts.join('\n\n')
-  await navigator.clipboard.writeText(full)
+  const parts = [b.lead?.trim(), b.body_markdown?.trim(), b.cta?.trim()].filter(Boolean)
+  await navigator.clipboard.writeText(parts.join('\n\n'))
   showToast('Полный текст статьи скопирован')
 }
 

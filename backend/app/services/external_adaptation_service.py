@@ -69,9 +69,30 @@ _ADAPTATION_SYSTEM_PROMPT = (
     "имена или цитаты. "
     "Не глумись над жертвами реальных трагедий — иронизируй только над мифами, пафосом "
     "и просчётами.\n"
-    "Строго запрещены любые эмодзи и смайлики в заголовках, подзаголовках и тексте.\n"
+    "Строго запрещены любые эмодзи и смайлики в заголовках и тексте, а также ЛЮБАЯ "
+    "Markdown-разметка (никаких #, ##, ###, **, *, >, ---): редакторы Пикабу и Студии "
+    "Дзена визуальные, сырой Markdown вставляется мусорными символами и выдаёт ИИ.\n"
     "Верни строго валидный JSON без пояснений вокруг."
 )
+
+
+def strip_markdown_syntax(text: str) -> str:
+    """Убирает сырую Markdown-разметку (##, ###, **, >, ---) для чистой вставки."""
+    if not text:
+        return ""
+    cleaned_lines: list[str] = []
+    for raw_line in text.splitlines():
+        s = raw_line.strip()
+        if re.fullmatch(r"[-*_]{3,}", s):
+            continue
+        s = re.sub(r"^#{1,6}\s+", "", s)
+        s = re.sub(r"^>\s*", "", s)
+        s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
+        s = re.sub(r"__(.+?)__", r"\1", s)
+        s = re.sub(r"`([^`]+)`", r"\1", s)
+        cleaned_lines.append(s)
+    result = "\n".join(cleaned_lines)
+    return re.sub(r"\n{3,}", "\n\n", result).strip()
 
 
 def strip_emojis_and_clean(text: str) -> str:
@@ -114,13 +135,10 @@ def infer_channel_public_url(
 def compose_full_copy_text(
     lead: str, body_markdown: str, cta: str, *, platform: str
 ) -> str:
-    """Собирает единый текст для копирования в редактор Пикабу или Дзена."""
-    parts = [p.strip() for p in (lead, body_markdown) if p and p.strip()]
-    main_text = "\n\n".join(parts)
-    if cta and cta.strip():
-        divider = "---" if platform == "pikabu" else "—"
-        return f"{main_text}\n\n{divider}\n\n{cta.strip()}"
-    return main_text
+    """Собирает единый чистый текст для прямой вставки в Пикабу или Дзен."""
+    _ = platform
+    parts = [p.strip() for p in (lead, body_markdown, cta) if p and p.strip()]
+    return "\n\n".join(parts)
 
 
 def _extract_json_object(raw: str) -> dict[str, Any]:
@@ -170,10 +188,18 @@ def _normalize_platform_payload(
     fallback_title: str,
 ) -> PlatformAdaptationPayload:
     """Очищает поля адаптации от эмодзи и собирает готовый текст копирования."""
-    title = strip_emojis_and_clean(str(raw_block.get("title") or fallback_title))
-    lead = strip_emojis_and_clean(str(raw_block.get("lead") or ""))
-    body = strip_emojis_and_clean(str(raw_block.get("body_markdown") or ""))
-    raw_cta = strip_emojis_and_clean(str(raw_block.get("cta") or ""))
+    title = strip_markdown_syntax(
+        strip_emojis_and_clean(str(raw_block.get("title") or fallback_title))
+    )
+    lead = strip_markdown_syntax(
+        strip_emojis_and_clean(str(raw_block.get("lead") or ""))
+    )
+    body = strip_markdown_syntax(
+        strip_emojis_and_clean(str(raw_block.get("body_markdown") or ""))
+    )
+    raw_cta = strip_markdown_syntax(
+        strip_emojis_and_clean(str(raw_block.get("cta") or ""))
+    )
     if channel_url not in raw_cta:
         if platform == "pikabu":
             raw_cta = (
@@ -239,7 +265,10 @@ def build_adaptation_user_prompt(
         "казус или разрушение мифа).\n"
         "- Запрещены любые ИИ-клише («стоит отметить», «важно понимать», «в "
         "современном "
-        "мире», «таким образом» и т.д.).\n\n"
+        "мире», «таким образом» и т.д.).\n"
+        "- НИКАКОГО MARKDOWN И ПОДЗАГОЛОВКОВ С РЕШЁТКАМИ: строго запрещены #, ##, ###, "
+        "**, *, > и ---. Пиши цельным живым текстом с отбивкой абзацев пустой строкой "
+        "и короткими разговорными переходами между смысловыми поворотами.\n\n"
         "ТРЕБОВАНИЯ К ВЕРСИИ ДЛЯ ПИКАБУ (ключ \"pikabu\"):\n"
         "1. Тон: живой авторский разбор ([Моё]) с сухим инженерным/историческим "
         "сарказмом, уважительный "
@@ -248,13 +277,11 @@ def build_adaptation_user_prompt(
         "иронией, без жёлтого кликбейта.\n"
         "3. lead: 1–2 хлёстких предложения — сразу в лоб суть парадокса, косяка или "
         "инцидента.\n"
-        "4. body_markdown: 1400–2300 символов, 2–3 смысловых блока с живыми "
-        "подзаголовками "
-        "«### Подзаголовок» (не скучными учебниковыми!). Раскрой механизм и "
-        "развязку до "
-        "конца "
-        "(на Пикабу минусуют за недосказанность). В конце body_markdown — небанальный "
-        "разговорный вопрос для комментариев.\n"
+        "4. body_markdown: 1400–2300 символов ЧИСТОГО текста без Markdown-символов "
+        "и без искусственных подзаголовков: строй живой рассказ на 5–7 абзацев разной "
+        "длины с короткими переходными репликами. Раскрой механизм и развязку до конца "
+        "(на Пикабу минусуют за недосказанность). В конце — небанальный разговорный "
+        "вопрос для комментариев.\n"
         "5. cta: скромная однострочная авторская подпись без криков «Срочно "
         "подпишись!», "
         f"органично упоминающая канал «ПАРАГРАФ» в MAX и точную ссылку {channel_url}.\n"
@@ -272,12 +299,10 @@ def build_adaptation_user_prompt(
         "карточке в "
         "ленте и "
         "бьют в любопытство так, чтобы статью открыли.\n"
-        "4. body_markdown: 1700–2600 символов с 2–3 острыми подзаголовками «## "
-        "Подзаголовок», "
-        "рваным ритмом абзацев (от короткой едкой строки до плотного абзаца на 3–4 "
-        "предложения), "
-        "естественной семантикой по теме и одной хлёсткой мыслью в формате цитаты «> "
-        "...». "
+        "4. body_markdown: 1700–2600 символов ЧИСТОГО текста без Markdown-разметки "
+        "(никаких ##, ###, >, **). Веди историю плотным живым потоком с рваным ритмом "
+        "абзацев (от короткой едкой строки на 3–6 слов до плотного абзаца на 3–4 "
+        "предложения) и естественной семантикой по теме. "
         "В финале — живой вопрос читателям для спора или историй в комментариях.\n"
         "5. cta: аккуратная финальная строка с приглашением читать ежедневные истории "
         "без воды "

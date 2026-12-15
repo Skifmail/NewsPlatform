@@ -45,12 +45,14 @@ def test_infer_channel_public_url_extracts_max_slug_from_post_url() -> None:
     assert url == "https://max.ru/se13343929_biz"
 
 
-def test_normalize_platform_payload_enforces_no_emojis_and_channel_cta() -> None:
+def test_normalize_platform_payload_strips_emojis_markdown_and_adds_cta() -> None:
     payload = _normalize_platform_payload(
         {
             "title": "Почему дверь самолёта нельзя открыть в полёте ✈️",
-            "lead": "Давление прижимает люк с силой нескольких тонн.",
-            "body_markdown": "### Принцип пробки\nЛюк шире проёма.",
+            "lead": "Давление прижимает люк с силой **нескольких тонн**.",
+            "body_markdown": (
+                "### Принцип пробки\n\n> Люк шире проёма.\n\n---\n\n## Финал"
+            ),
             "cta": "Заглядывайте в канал",
             "tags": ["#Авиация", "Физика ⚡️"],
         },
@@ -61,8 +63,13 @@ def test_normalize_platform_payload_enforces_no_emojis_and_channel_cta() -> None
     assert "✈️" not in payload.title
     assert "⚡️" not in payload.tags[1]
     assert payload.tags == ["Авиация", "Физика"]
+    assert "###" not in payload.body_markdown
+    assert "##" not in payload.body_markdown
+    assert "**" not in payload.lead
+    assert ">" not in payload.body_markdown
+    assert "---" not in payload.body_markdown
+    assert "---" not in payload.full_copy_text
     assert DEFAULT_PARAGRAPH_MAX_URL in payload.cta
-    assert "---" in payload.full_copy_text
 
 
 def test_article_meta_preserves_external_adaptations_roundtrip() -> None:
