@@ -18,21 +18,24 @@ from app.domain.platform_settings import (
     clamp_postcard_gif_width,
     normalize_openai_image_quality,
 )
-from app.infrastructure.ai.openrouter_key_chain import active_openrouter_key
 from app.infrastructure.ai.devtools_teaser_formatter import is_devtools_article_channel
-from app.infrastructure.ai.openai_key_chain import active_openai_key
-from app.infrastructure.ai.openrouter_image_client import OpenRouterImageClient
-from app.infrastructure.ai.paragraph_teaser_formatter import is_paragraph_article_channel
-from app.infrastructure.media_store import is_local_media_url, read_media, save_media
-from app.infrastructure.ai.openrouter_video_client import OpenRouterVideoClient
-from app.infrastructure.ai.postcard_teaser_formatter import is_postcard_article_channel
 from app.infrastructure.ai.image_prompt_builder import ImagePromptBuilder
 from app.infrastructure.ai.logo_compositor import build_github_logo_cover
+from app.infrastructure.ai.openai_key_chain import active_openai_key
+from app.infrastructure.ai.openrouter_image_client import OpenRouterImageClient
+from app.infrastructure.ai.openrouter_key_chain import active_openrouter_key
+from app.infrastructure.ai.openrouter_video_client import OpenRouterVideoClient
+from app.infrastructure.ai.paragraph_share_card import render_paragraph_share_card
+from app.infrastructure.ai.paragraph_teaser_formatter import (
+    is_paragraph_article_channel,
+)
+from app.infrastructure.ai.postcard_teaser_formatter import is_postcard_article_channel
 from app.infrastructure.ai.qwen_image_chain import (
     resolve_edit_models,
     resolve_generate_models,
 )
 from app.infrastructure.ai.qwen_image_client import QwenImageClient
+from app.infrastructure.media_store import is_local_media_url, read_media, save_media
 from app.infrastructure.models.channel import Channel
 from app.infrastructure.models.raw_post import RawPost
 from app.infrastructure.parsers.github_repo_logo import parse_github_repo
@@ -404,6 +407,12 @@ class ImageService:
                         draft_image_prompt=image_prompt,
                     ) or ""
                 )
+            if generated:
+                generated = await self._apply_paragraph_share_card(
+                    generated,
+                    title=article_title,
+                    platform=getattr(channel, "platform", "max"),
+                )
         else:
             final_prompt = ImagePromptBuilder.build_for_qwen(
                 channel,
@@ -648,6 +657,32 @@ class ImageService:
                 error_type=type(exc).__name__,
             )
             return None
+
+    async def _apply_paragraph_share_card(
+        self,
+        image_url: str,
+        *,
+        title: str,
+        platform: str | None,
+    ) -> str:
+        """Накладывает брендированный share-оверлей Unbounded поверх чистой обложки."""
+        raw_bytes = await self.download_media_bytes(image_url)
+        if not raw_bytes:
+            return image_url
+        try:
+            branded = render_paragraph_share_card(
+                raw_bytes,
+                title=title,
+                platform=platform,
+            )
+            return save_media(branded, "covers", ".jpg")
+        except Exception as exc:  # noqa: BLE001 — не роняем публикацию при сбое Pillow
+            logger.warning(
+                "Paragraph share-card overlay skipped",
+                url=image_url,
+                error=str(exc),
+            )
+            return image_url
 
     @staticmethod
     def _is_usable_fallback_url(url: str) -> bool:
