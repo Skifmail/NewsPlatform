@@ -179,3 +179,9 @@ export const rawPostsApi = {
     api.post('/raw-posts/process-batch', { raw_post_ids: rawPostIds }),
   bulkDelete: (data) => api.post('/raw-posts/bulk-delete', data),
 }
+
+export const distributionApi = {
+  candidates: (params) => api.get('/distribution/candidates', { params }),
+  adapt: (postId, data = {}) => api.post(`/distribution/posts/${postId}/adapt`, data),
+  save: (postId, data) => api.put(`/distribution/posts/${postId}/adaptation`, data),
+}

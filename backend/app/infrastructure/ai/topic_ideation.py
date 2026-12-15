@@ -58,6 +58,7 @@ class TopicIdeationService:
         channel: Channel,
         recent_topics: list[str],
         candidate_repos: list[str] | None = None,
+        recent_categories: list[str] | None = None,
     ) -> ArticleTopicPlan:
         """Генерирует план темы статьи с проверкой на повторы.
 
@@ -87,6 +88,7 @@ class TopicIdeationService:
                 channel,
                 blocked_topics=blocked,
                 candidate_repos=candidate_repos,
+                recent_categories=recent_categories,
             )
             last_plan = plan
             if repo_mode:
@@ -198,6 +200,7 @@ class TopicIdeationService:
         *,
         blocked_topics: list[str],
         candidate_repos: list[str] | None = None,
+        recent_categories: list[str] | None = None,
     ) -> ArticleTopicPlan:
         """Один запрос к модели за темой статьи.
 
@@ -234,6 +237,14 @@ class TopicIdeationService:
             prompt = f"{prompt}\n\n{self._devtools_extra(candidate_repos)}"
         elif is_paragraph_article_channel(channel.name):
             prompt = f"{prompt}\n\n{self._prompts.paragraph_extra}"
+            if recent_categories:
+                from app.domain.paragraph_rubric_balancer import (
+                    build_paragraph_rubric_directive,
+                )
+
+                directive = build_paragraph_rubric_directive(recent_categories)
+                if directive:
+                    prompt = f"{prompt}\n\n{directive}"
 
         settings = get_settings()
         result = await self._client.chat_completion(

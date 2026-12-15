@@ -323,6 +323,48 @@ class ProcessedPostRepository:
         )
         return [str(title).strip() for title in result.scalars().all() if title]
 
+    async def list_recent_article_categories_for_channels(
+        self,
+        channel_ids: list[int],
+        *,
+        limit: int = 8,
+        days: int = 60,
+    ) -> list[str]:
+        """Категории (article_meta.category) последних статей от новых к старым."""
+        if not channel_ids:
+            return []
+
+        import json
+        from app.domain.enums import ContentMode
+
+        since = datetime.now(UTC) - timedelta(days=days)
+        result = await self._session.execute(
+            select(ProcessedPost.article_meta)
+            .where(
+                ProcessedPost.channel_id.in_(channel_ids),
+                ProcessedPost.content_mode == ContentMode.ARTICLE.value,
+                ProcessedPost.status != PostStatus.REJECTED.value,
+                ProcessedPost.article_meta.isnot(None),
+                ProcessedPost.created_at >= since,
+            )
+            .order_by(ProcessedPost.created_at.desc())
+            .limit(limit * 2)
+        )
+        categories: list[str] = []
+        for raw_meta in result.scalars().all():
+            if not raw_meta:
+                continue
+            try:
+                parsed = json.loads(raw_meta) if isinstance(raw_meta, str) else raw_meta
+            except (ValueError, TypeError):
+                continue
+            cat = str(parsed.get("category") or "").strip().lower()
+            if cat:
+                categories.append(cat)
+                if len(categories) >= limit:
+                    break
+        return categories
+
     async def list_recent_article_teasers(
         self,
         channel_id: int,

@@ -38,6 +38,7 @@ class ArticleMeta:
     format_variant: str = "standard"
     max_video_token: str | None = None
     max_video_source: str | None = None
+    external_adaptations: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Сериализует в dict."""
@@ -139,6 +140,11 @@ def article_meta_from_dict(data: dict[str, Any]) -> ArticleMeta:
         max_video_source=(
             str(data["max_video_source"]).strip()
             if data.get("max_video_source")
+            else None
+        ),
+        external_adaptations=(
+            dict(data["external_adaptations"])
+            if isinstance(data.get("external_adaptations"), dict)
             else None
         ),
     )

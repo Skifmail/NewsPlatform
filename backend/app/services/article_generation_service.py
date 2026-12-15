@@ -263,9 +263,15 @@ class ArticleGenerationService:
                 )
 
         # Полная история с развязкой; резерв до лимита MAX — под оформление.
+        recent_categories: list[str] | None = None
         if is_paragraph:
             teaser_max = PARAGRAPH_POST_MAX
             body_max = PARAGRAPH_POST_MAX
+            recent_categories = (
+                await self._processed.list_recent_article_categories_for_channels(
+                    await self._article_history_channel_ids(channel), limit=8
+                )
+            )
 
         for draft_attempt in range(1, _MAX_DRAFT_DEDUP_ATTEMPTS + 1):
             await report_job_stage(celery_task_id, "Выбор темы и угла статьи…", 25)
@@ -273,7 +279,10 @@ class ArticleGenerationService:
                 plan = await ideation.plan_manual_topic(channel, manual_topic)
             else:
                 plan = await ideation.plan_topic(
-                    channel, recent, candidate_repos=candidate_repos
+                    channel,
+                    recent,
+                    candidate_repos=candidate_repos,
+                    recent_categories=recent_categories,
                 )
             emit_internal(
                 label="Тема и угол определены",

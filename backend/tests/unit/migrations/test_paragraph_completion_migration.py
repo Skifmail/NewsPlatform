@@ -53,7 +53,7 @@ def test_upgrade_when_custom_hashtags_exist_should_preserve_them(
         )
         assert rows["writing.default"] == "Не менять"
         assert custom in rows["writing.paragraph_instructions"]
-        assert "1600–2800" in rows["writing.paragraph_instructions"]
+        assert "1300–1950" in rows["writing.paragraph_instructions"]
         assert "последств" in rows["ideation.system_paragraph"]
         module.upgrade()
         assert (
