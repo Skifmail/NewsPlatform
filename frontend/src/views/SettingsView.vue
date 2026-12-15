@@ -376,7 +376,7 @@
                     value="openrouter"
                     name="cover-image-provider"
                   />
-                  <span>OpenRouter · Seedream и др.</span>
+                  <span>OpenRouter · FLUX 3 Klein и др.</span>
                 </label>
               </div>
               <p class="field-hint mt-2">
@@ -391,7 +391,7 @@
                   v-model="openrouterImageModel"
                   type="text"
                   class="input w-full mt-1 font-mono text-xs"
-                  placeholder="bytedance-seed/seedream-4.5"
+                  placeholder="black-forest-labs/flux-3-image-klein"
                 />
                 <label class="field-label mt-3" for="openrouter-image-resolution">Разрешение</label>
                 <select
@@ -399,9 +399,11 @@
                   v-model="openrouterImageResolution"
                   class="input w-full mt-1 font-mono text-xs"
                 >
-                  <option value="1K">1K</option>
-                  <option value="2K">2K</option>
-                  <option value="4K">4K</option>
+                  <option value="768">768 ($0.008)</option>
+                  <option value="1K">1K ($0.009)</option>
+                  <option value="1.5K">1.5K ($0.011)</option>
+                  <option value="2K">2K ($0.014)</option>
+                  <option value="4K">4K ($0.036)</option>
                 </select>
                 <p class="field-hint mt-2">
                   Ключ OpenRouter берётся из блока «OpenRouter» ниже — один ключ
@@ -1329,7 +1331,7 @@ const providerSummaries = computed(() => {
 
 const coverImageProviderLabel = computed(() => {
   if (coverImageProvider.value === 'openrouter') {
-    const model = openrouterImageModel.value.trim() || 'bytedance-seed/seedream-4.5'
+    const model = openrouterImageModel.value.trim() || 'black-forest-labs/flux-3-image-klein'
     return `OpenRouter · ${model.replace(/^.*\//, '')}`
   }
   return 'OpenAI · GPT Image 2'
@@ -1355,10 +1357,10 @@ const openaiNewKey = ref('')
 const openaiKeysSaving = ref(false)
 const openaiKeysError = ref('')
 
-const coverImageProvider = ref('openai')
+const coverImageProvider = ref('openrouter')
 const openaiImageQuality = ref('high')
-const openrouterImageModel = ref('bytedance-seed/seedream-4.5')
-const openrouterImageResolution = ref('2K')
+const openrouterImageModel = ref('black-forest-labs/flux-3-image-klein')
+const openrouterImageResolution = ref('1K')
 const coverImageParamsSaving = ref(false)
 const coverImageParamsError = ref('')
 
@@ -1580,8 +1582,8 @@ async function loadSettings() {
   openaiKeys.value = parseOpenaiKeys(s.openai_api_keys)
   coverImageProvider.value = s.cover_image_provider === 'openrouter' ? 'openrouter' : 'openai'
   openaiImageQuality.value = s.openai_image_quality || 'high'
-  openrouterImageModel.value = s.openrouter_image_model || 'bytedance-seed/seedream-4.5'
-  openrouterImageResolution.value = s.openrouter_image_resolution || '2K'
+  openrouterImageModel.value = s.openrouter_image_model || 'black-forest-labs/flux-3-image-klein'
+  openrouterImageResolution.value = s.openrouter_image_resolution || '1K'
   markSaved()
 }
 

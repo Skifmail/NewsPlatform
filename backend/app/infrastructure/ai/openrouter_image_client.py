@@ -9,8 +9,8 @@ import httpx
 from loguru import logger
 
 _OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images"
-_DEFAULT_MODEL = "bytedance-seed/seedream-4.5"
-_DEFAULT_RESOLUTION = "2K"
+_DEFAULT_MODEL = "black-forest-labs/flux-3-image-klein"
+_DEFAULT_RESOLUTION = "1K"
 _REQUEST_TIMEOUT_SECONDS = 420.0
 
 _SIZE_TO_ASPECT_RATIO: dict[str, str] = {
@@ -24,9 +24,15 @@ _SIZE_TO_ASPECT_RATIO: dict[str, str] = {
 # Seedream 4.5 rejects 2K for non-square ratios (e.g. 3:2 → 2048×1366 < min pixels).
 
 
-def _effective_resolution(aspect_ratio: str, resolution: str) -> str:
+def _effective_resolution(
+    aspect_ratio: str,
+    resolution: str,
+    model: str = _DEFAULT_MODEL,
+) -> str:
     """Bump resolution for wide/tall ratios that fall below Seedream minimum at 2K."""
     normalized = (resolution or _DEFAULT_RESOLUTION).strip().upper()
+    if "seedream" not in (model or "").lower():
+        return normalized
     if aspect_ratio == "1:1":
         return normalized
     if normalized in {"1K", "2K"}:
@@ -83,7 +89,7 @@ class OpenRouterImageClient:
             return None
 
         aspect_ratio = _SIZE_TO_ASPECT_RATIO.get(size, "auto")
-        resolution = _effective_resolution(aspect_ratio, self._resolution)
+        resolution = _effective_resolution(aspect_ratio, self._resolution, self._model)
         payload = {
             "model": self._model,
             "prompt": text,

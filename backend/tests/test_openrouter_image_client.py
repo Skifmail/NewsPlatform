@@ -16,10 +16,17 @@ def test_size_to_aspect_ratio_mapping() -> None:
 
 
 def test_effective_resolution_bumps_non_square_from_2k() -> None:
-    assert _effective_resolution("1:1", "2K") == "2K"
-    assert _effective_resolution("3:2", "2K") == "4K"
-    assert _effective_resolution("16:9", "2K") == "4K"
-    assert _effective_resolution("3:2", "4K") == "4K"
+    assert _effective_resolution("1:1", "2K", "bytedance-seed/seedream-4.5") == "2K"
+    assert _effective_resolution("3:2", "2K", "bytedance-seed/seedream-4.5") == "4K"
+    assert _effective_resolution("16:9", "2K", "bytedance-seed/seedream-4.5") == "4K"
+    assert _effective_resolution("3:2", "4K", "bytedance-seed/seedream-4.5") == "4K"
+    assert _effective_resolution("3:2", "1K") == "1K"
+    assert (
+        _effective_resolution(
+            "3:2", "2K", "black-forest-labs/flux-3-image-klein"
+        )
+        == "2K"
+    )
 
 
 def test_generate_posts_seedream_payload(monkeypatch) -> None:
@@ -104,11 +111,52 @@ def test_paragraph_size_uses_4k_resolution(monkeypatch) -> None:
         FakeClient,
     )
 
-    client = OpenRouterImageClient(api_key="sk-or-test", resolution="2K")
+    client = OpenRouterImageClient(
+        api_key="sk-or-test",
+        model="bytedance-seed/seedream-4.5",
+        resolution="2K",
+    )
     asyncio.run(client.generate("wide cover", size="1536x1024"))
 
     assert captured["json"]["aspect_ratio"] == "3:2"
     assert captured["json"]["resolution"] == "4K"
+
+
+def test_flux_default_uses_1k_resolution(monkeypatch) -> None:
+    captured: dict = {}
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"data": [{"b64_json": "aW1n"}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def post(self, url, headers=None, json=None):
+            captured["json"] = json
+            return FakeResponse()
+
+    monkeypatch.setattr(
+        "app.infrastructure.ai.openrouter_image_client.httpx.AsyncClient",
+        FakeClient,
+    )
+
+    client = OpenRouterImageClient(api_key="sk-or-test")
+    asyncio.run(client.generate("wide cover", size="1536x1024"))
+
+    assert captured["json"]["model"] == "black-forest-labs/flux-3-image-klein"
+    assert captured["json"]["aspect_ratio"] == "3:2"
+    assert captured["json"]["resolution"] == "1K"
 
 
 def test_generate_returns_none_without_key() -> None:

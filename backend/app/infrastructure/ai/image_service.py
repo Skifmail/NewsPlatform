@@ -93,8 +93,8 @@ class ImageService:
         openrouter_api_key: str | None = None,
         cover_image_provider: str = "openai",
         openai_image_quality: str = "high",
-        openrouter_image_model: str = "bytedance-seed/seedream-4.5",
-        openrouter_image_resolution: str = "2K",
+        openrouter_image_model: str = "black-forest-labs/flux-3-image-klein",
+        openrouter_image_resolution: str = "1K",
         openrouter_video_model: str = "x-ai/grok-imagine-video",
         postcard_animation_enabled: bool = True,
         postcard_animation_duration: int = 2,
@@ -111,10 +111,10 @@ class ImageService:
         self._cover_image_provider = (cover_image_provider or "openai").strip().lower()
         self._openai_image_quality = normalize_openai_image_quality(openai_image_quality)
         self._openrouter_image_model = (
-            openrouter_image_model or "bytedance-seed/seedream-4.5"
+            openrouter_image_model or "black-forest-labs/flux-3-image-klein"
         ).strip()
         self._openrouter_image_resolution = (
-            openrouter_image_resolution or "2K"
+            openrouter_image_resolution or "1K"
         ).strip()
         self._openrouter_video_model = (openrouter_video_model or "x-ai/grok-imagine-video").strip()
         self._postcard_animation_enabled = postcard_animation_enabled
@@ -140,8 +140,8 @@ class ImageService:
         openrouter_key = ""
         cover_provider = "openai"
         openai_quality = "high"
-        image_model = "bytedance-seed/seedream-4.5"
-        image_resolution = "2K"
+        image_model = "black-forest-labs/flux-3-image-klein"
+        image_resolution = "1K"
         animation_enabled = True
         video_model = "x-ai/grok-imagine-video"
         animation_duration = 2
@@ -157,9 +157,10 @@ class ImageService:
                 merged.get("openai_image_quality", "high")
             )
             image_model = (
-                merged.get("openrouter_image_model") or "bytedance-seed/seedream-4.5"
+                merged.get("openrouter_image_model")
+                or "black-forest-labs/flux-3-image-klein"
             ).strip()
-            image_resolution = (merged.get("openrouter_image_resolution") or "2K").strip()
+            image_resolution = (merged.get("openrouter_image_resolution") or "1K").strip()
             animation_enabled = _parse_bool(
                 merged.get("postcard_animation_enabled", "true"), True
             )
@@ -562,10 +563,12 @@ class ImageService:
     async def _generate_dalle_cover(self, prompt: str) -> str | None:
         """Генерирует обложку с текстом через premium-провайдер (OpenAI / OpenRouter).
 
-        НЕ запрещает текст — gpt-image-2 и Seedream умеют рендерить типографику.
+        НЕ запрещает текст — gpt-image-2, FLUX и Seedream умеют рендерить типографику.
+        Промпт не режем посередине, чтобы не отсекать финальные требования шаблона
+        (ограничение длины контента уже сделано для ``summary`` в ``build_cover_prompt``).
         """
         return await self._call_cover_image(
-            prompt[:1500], size="1536x1024",
+            prompt, size="1536x1024",
         )
 
     async def _call_cover_image(

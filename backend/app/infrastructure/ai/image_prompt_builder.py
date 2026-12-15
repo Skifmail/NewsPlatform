@@ -109,10 +109,19 @@ class ImagePromptBuilder:
         Returns:
             str: промпт для генератора обложки.
         """
-        title = article_title.strip()
-        summary = draft_image_prompt.strip()
+        # Убираем HTML-теги и эмодзи из заголовка обложки, чтобы генератор
+        # не рисовал пиктограмму в конце текста.
+        title = re.sub(r"<[^>]+>", "", article_title)
+        title = re.sub(
+            r"[\U0001F300-\U0001FAFF\U00002600-\U000027BF\uFE0F\u200D]+",
+            "",
+            title,
+        ).strip()
+        summary = re.sub(r"<[^>]+>", " ", draft_image_prompt).strip()
         if teaser:
-            summary = f"{summary} {teaser.strip()}" if summary else teaser.strip()
+            clean_teaser = re.sub(r"<[^>]+>", " ", teaser).strip()
+            summary = f"{summary} {clean_teaser}" if summary else clean_teaser
+        summary = re.sub(r"\s{2,}", " ", summary).strip()
         summary = summary[:800] if summary else title
         return safe_format(template, title=title, summary=summary)
 

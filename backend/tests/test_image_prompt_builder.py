@@ -168,3 +168,22 @@ def test_postcard_writing_default_requires_naming_the_occasion() -> None:
     assert "назови повод" in template
     assert "С Днём работника МФЦ" in template
     assert "{teaser_max_length}" in template
+
+
+def test_paragraph_cover_prompt_forbids_text_and_strips_html() -> None:
+    """Paragraph cover prompt generates textless illustration and strips HTML/emoji."""
+    from app.domain.prompt_defaults import PROMPT_DEFAULTS
+
+    prompt = ImagePromptBuilder.build_cover_prompt(
+        template=PROMPT_DEFAULTS["image.cover_prompt"].template_text,
+        article_title="Первая орбита Венеры: почему её пришлось ждать пять лет 🛰️",
+        draft_image_prompt="Суть статьи про Венеру-7 и Венеру-9. " * 25,
+        teaser="<b>Заголовок</b>\n\nДлинный анонс статьи с HTML-тегами. " * 30,
+    )
+
+    assert "СТРОГО БЕЗ ТЕКСТА" in prompt
+    assert "НЕ пиши её на картинке" in prompt
+    assert "Без людей, лиц и UI-рамок." in prompt
+    assert "🛰" not in prompt.split("Суть статьи:", 1)[0]
+    assert "<b>" not in prompt
+    assert "</b>" not in prompt
