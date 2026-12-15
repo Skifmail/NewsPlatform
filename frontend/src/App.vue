@@ -10,6 +10,7 @@
       :approved-count="postsStore.approvedCount"
       :materials-count="materialsCount"
       :active-jobs-count="activeJobsCount"
+      :comments-unread-count="commentsUnreadCount"
       @logout="onLogout"
     />
 
@@ -31,7 +32,7 @@ import PipelineMissionModal from './components/pipeline/PipelineMissionModal.vue
 import AppDialog from './components/AppDialog.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import ThemeToggle from './components/layout/ThemeToggle.vue'
-import { jobsApi, rawPostsApi } from './api/index.js'
+import { jobsApi, maxCommentsApi, rawPostsApi } from './api/index.js'
 import { useActivityStore } from './stores/activityStore'
 import { usePipelineStore } from './stores/pipelineStore'
 import { useAuthStore } from './stores/authStore'
@@ -44,16 +45,19 @@ const pipelineStore = usePipelineStore()
 const router = useRouter()
 const activeJobsCount = ref(0)
 const materialsCount = ref(0)
+const commentsUnreadCount = ref(0)
 let jobsPollTimer = null
 
 async function pollSidebarBadges() {
   try {
-    const [jobsRes, materialsRes] = await Promise.all([
+    const [jobsRes, materialsRes, commentsRes] = await Promise.all([
       jobsApi.summary(),
       rawPostsApi.summary(),
+      maxCommentsApi.summary().catch(() => ({ data: { unread_count: 0 } })),
     ])
     activeJobsCount.value = jobsRes.data.active_total
     materialsCount.value = materialsRes.data.unprocessed
+    commentsUnreadCount.value = commentsRes.data?.unread_count || 0
     if (jobsRes.data.active_total > 0) {
       await activityStore.syncActiveJobs()
     }
@@ -66,6 +70,9 @@ function onActivityEvent(msg) {
   activityStore.handleWebSocketMessage(msg)
   if (msg.type === 'pipeline' && msg.payload) {
     pipelineStore.applyWsUpdate(msg.payload)
+  }
+  if (msg.type === 'max_comment') {
+    window.dispatchEvent(new CustomEvent('max-comment-update', { detail: msg.payload }))
   }
   postsStore.loadQueue()
   postsStore.loadApproved()

@@ -9,6 +9,7 @@ interactive callback buttons with personal answer notification.
 from __future__ import annotations
 
 import json
+import secrets
 from typing import Any
 
 import aiohttp
@@ -22,7 +23,8 @@ from app.domain.supplements import SupplementError
 from app.infrastructure.publishers.max_keyboard import parse_callback_payload
 from app.repositories.post_metrics_repository import PostMetricsRepository
 from app.repositories.processed_post_repository import ProcessedPostRepository
-from app.services.supplement_webhook import handle_supplement_update
+from app.services.max_comments_service import MaxCommentsService
+from app.services.supplement_webhook import handle_supplement_update, webhook_secret
 from app.utils.max_api import get_max_api_base, max_client_session
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
@@ -60,6 +62,29 @@ async def max_webhook(
     except SupplementError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     update_type = str(payload.get("update_type") or payload.get("type") or "")
+    if update_type in {
+        "comment_created",
+        "comment_edited",
+        "comment_removed",
+        "comment_deleted",
+    }:
+        stored_secret = (await webhook_secret(session)).strip()
+        if stored_secret and (
+            not x_max_bot_api_secret
+            or not secrets.compare_digest(stored_secret, x_max_bot_api_secret)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="bad secret"
+            )
+        comment_row, should_auto = await MaxCommentsService(
+            session
+        ).ingest_webhook_update(payload)
+        if should_auto and comment_row is not None:
+            from app.tasks.max_comment_tasks import auto_reply_max_comment_task
+
+            auto_reply_max_comment_task.delay(comment_row.id)
+        return {"status": "ok", "update_type": update_type}
+
     if update_type != "message_callback":
         return {"status": "ignored", "update_type": update_type}
 

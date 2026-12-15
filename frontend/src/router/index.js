@@ -18,6 +18,7 @@ import ManualPublishView from '../views/ManualPublishView.vue'
 import LoginView from '../views/LoginView.vue'
 import SupplementsView from '../views/SupplementsView.vue'
 import DistributionView from '../views/DistributionView.vue'
+import MaxCommentsView from '../views/MaxCommentsView.vue'
 
 const routes = [
   { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
@@ -32,6 +33,7 @@ const routes = [
   { path: '/sources', name: 'sources', component: SourcesView },
   { path: '/supplements', name: 'supplements', component: SupplementsView },
   { path: '/distribution', name: 'distribution', component: DistributionView },
+  { path: '/comments', name: 'max-comments', component: MaxCommentsView },
   { path: '/channels', name: 'channels', component: ChannelsView },
   { path: '/analytics', name: 'analytics', component: AnalyticsView },
   {

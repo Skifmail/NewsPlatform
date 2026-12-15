@@ -6,6 +6,7 @@ from app.infrastructure.models.app_error_log import AppErrorLog
 from app.infrastructure.models.background_job import BackgroundJob
 from app.infrastructure.models.channel import Channel
 from app.infrastructure.models.channel_stats_snapshot import ChannelStatsSnapshot
+from app.infrastructure.models.max_comment import MaxComment
 from app.infrastructure.models.max_member import MaxMember
 from app.infrastructure.models.media_asset import MediaAsset
 from app.infrastructure.models.post_metric import PostMetric
@@ -27,6 +28,7 @@ __all__ = [
     "RawPost",
     "Channel",
     "ChannelStatsSnapshot",
+    "MaxComment",
     "MaxMember",
     "MediaAsset",
     "PostMetric",

@@ -190,3 +190,19 @@ export const distributionApi = {
   setPublished: (postId, platform, published) =>
     api.patch(`/distribution/posts/${postId}/published`, { platform, published }),
 }
+
+export const maxCommentsApi = {
+  summary: () => api.get('/max-comments/summary'),
+  getSettings: () => api.get('/max-comments/settings'),
+  updateSettings: (data) => api.put('/max-comments/settings', data),
+  sync: (params) => api.post('/max-comments/sync', null, { params }),
+  list: (params) => api.get('/max-comments', { params }),
+  startAiDraft: (commentId, data) =>
+    api.post(`/max-comments/${commentId}/ai-draft-async`, data),
+  getAiDraftStatus: (commentId) =>
+    api.get(`/max-comments/${commentId}/ai-draft-status`),
+  reply: (commentId, data) => api.post(`/max-comments/${commentId}/reply`, data),
+  setIgnored: (commentId, ignored) =>
+    api.patch(`/max-comments/${commentId}/ignore`, { ignored }),
+  remove: (commentId) => api.delete(`/max-comments/${commentId}`),
+}

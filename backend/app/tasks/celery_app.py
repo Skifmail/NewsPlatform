@@ -20,6 +20,7 @@ celery_app = Celery(
         "app.tasks.article_tasks",
         "app.tasks.analytics_tasks",
         "app.tasks.supplement_tasks",
+        "app.tasks.max_comment_tasks",
     ],
 )
 
@@ -43,6 +44,7 @@ celery_app.conf.update(
         "app.tasks.supplement_tasks.generate": {"queue": "ai"},
         "app.tasks.ai_tasks.process_post": {"queue": "ai"},
         "app.tasks.article_tasks.generate_article": {"queue": "ai"},
+        "app.tasks.max_comment_tasks.auto_reply_comment": {"queue": "ai"},
     },
     beat_schedule={
         "supplement-scheduler-tick": {
@@ -52,6 +54,10 @@ celery_app.conf.update(
         "platform-scheduler-tick": {
             "task": "app.tasks.scheduler_tasks.platform_scheduler_tick",
             "schedule": crontab(minute="*"),
+        },
+        "max-comments-sync": {
+            "task": "app.tasks.max_comment_tasks.sync_recent",
+            "schedule": crontab(minute="*/10"),
         },
     },
 )

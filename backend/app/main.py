@@ -1,14 +1,35 @@
 """Точка входа FastAPI."""
 
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import analytics, ai_usage, auth, channels, distribution, history, jobs, logs, media, media_assets, overview, posts, raw_posts, settings as settings_router
-from app.api.routers import max_webhook, prompts, sources, supplements, vk_oauth
-from app.api.websocket import router as ws_router, start_redis_listener
+from app.api.routers import (
+    ai_usage,
+    analytics,
+    auth,
+    channels,
+    distribution,
+    history,
+    jobs,
+    logs,
+    max_comments,
+    max_webhook,
+    media,
+    media_assets,
+    overview,
+    posts,
+    prompts,
+    raw_posts,
+    sources,
+    supplements,
+    vk_oauth,
+)
+from app.api.routers import settings as settings_router
+from app.api.websocket import router as ws_router
+from app.api.websocket import start_redis_listener
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 
@@ -44,9 +65,7 @@ def create_app() -> FastAPI:
         "http://127.0.0.1:8080",
     ]
     _extra_origins = [
-        origin.strip()
-        for origin in settings.cors_origins.split(",")
-        if origin.strip()
+        origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()
     ]
     application.add_middleware(
         CORSMiddleware,
@@ -74,6 +93,7 @@ def create_app() -> FastAPI:
     application.include_router(prompts.router, prefix="/api")
     application.include_router(vk_oauth.router, prefix="/api")
     application.include_router(max_webhook.router, prefix="/api")
+    application.include_router(max_comments.router, prefix="/api")
     application.include_router(supplements.router, prefix="/api")
     application.include_router(distribution.router, prefix="/api")
     application.include_router(ws_router, prefix="/ws")

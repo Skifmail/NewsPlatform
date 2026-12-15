@@ -228,7 +228,13 @@ async def setup_connection(
     client = MaxReviewClient()
     try:
         existing = await client.request("GET", "/subscriptions")
-        event_types: set[str] = {"bot_started", "message_callback"}
+        event_types: set[str] = {
+            "bot_started",
+            "message_callback",
+            "comment_created",
+            "comment_edited",
+            "comment_removed",
+        }
         all_events = False
         for subscription in existing.get("subscriptions", []):
             if subscription.get("url") == body.url:
@@ -344,8 +350,7 @@ async def pair(channel_id: int, session: DbSession, _: AuthDep) -> dict[str, str
         token = await SupplementService(session).create_pair_token(channel_id)
         return {
             "url": (
-                f"https://max.ru/{quote(username, safe='')}"
-                f"?start={PAIR_PREFIX}{token}"
+                f"https://max.ru/{quote(username, safe='')}?start={PAIR_PREFIX}{token}"
             )
         }
     except SupplementError as exc:
