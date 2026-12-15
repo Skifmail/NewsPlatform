@@ -252,11 +252,12 @@ class ArticleWriter:
         else:
             system_prompt = self._prompts.system_default
         settings = get_settings()
+        temp = 0.5 if (devtools or postcard) else 0.65
         result, finish_reason = await self._client.chat_completion_with_meta(
             system_prompt=system_prompt,
             user_prompt=prompt,
             max_tokens=_ARTICLE_MAX_TOKENS,
-            temperature=0.5,
+            temperature=temp,
             model=settings.deepseek_model,
             json_mode=True,
         )
