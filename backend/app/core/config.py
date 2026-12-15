@@ -16,16 +16,25 @@ _ENV_FILES: tuple[str, ...] = tuple(
 )
 
 # DeepSeek с ~24.07.2026 отвечает 400 на устаревшие имена моделей
-# (deepseek-chat / deepseek-reasoner). Ремапим их на актуальные с учётом роли,
-# чтобы устаревший env (в т.ч. восстановленный редеплоем из панели Dokploy)
-# не ронял конвейер: главная модель → pro (качество, статьи), быстрая → flash
-# (дёшево, классификатор новостей).
+# (deepseek-chat / deepseek-reasoner), а с 12.2026 перевёл быструю модель на
+# каноничное имя `deepseek-flash` (DeepSeek-V4.1-Flash-1214). Ремапим устаревшие
+# имена на актуальные с учётом роли, чтобы старый env (в т.ч. восстановленный
+# редеплоем из панели Dokploy) не ронял конвейер: главная модель → pro
+# (качество, авторские статьи), быстрая → flash (рерайт, классификатор).
 _DEPRECATED_DEEPSEEK_MODELS: frozenset[str] = frozenset(
     {"deepseek-chat", "deepseek-reasoner"}
 )
+_DEPRECATED_FAST_MODELS: frozenset[str] = frozenset(
+    {
+        "deepseek-chat",
+        "deepseek-reasoner",
+        "deepseek-v4-flash",
+        "deepseek-v4-flash-vision-exp",
+    }
+)
 _MODEL_REPLACEMENT: dict[str, str] = {
     "deepseek_model": "deepseek-v4-pro",
-    "deepseek_fast_model": "deepseek-v4-flash",
+    "deepseek_fast_model": "deepseek-flash",
 }
 
 
@@ -68,7 +77,7 @@ class Settings(BaseSettings):
     deepseek_api_key: str = ""
     deepseek_api_base: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-v4-pro"
-    deepseek_fast_model: str = "deepseek-v4-flash"
+    deepseek_fast_model: str = "deepseek-flash"
 
     # Tavily (веб-поиск для статей)
     tavily_api_key: str = ""
@@ -169,7 +178,12 @@ class Settings(BaseSettings):
         """
         for attr, replacement in _MODEL_REPLACEMENT.items():
             current = getattr(self, attr)
-            if current in _DEPRECATED_DEEPSEEK_MODELS:
+            deprecated = (
+                _DEPRECATED_FAST_MODELS
+                if attr == "deepseek_fast_model"
+                else _DEPRECATED_DEEPSEEK_MODELS
+            )
+            if current in deprecated:
                 print(
                     f"[config] Устаревшая модель DeepSeek '{current}' "
                     f"заменена на '{replacement}' ({attr})",

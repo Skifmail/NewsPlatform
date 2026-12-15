@@ -20,6 +20,8 @@ _last_request_time: float = 0.0
 # threading.Lock: Celery на каждую задачу создаёт новый loop через asyncio.run().
 _thread_rate_lock = threading.Lock()
 _MIN_INTERVAL = 1.0
+# deepseek-v4-pro с цепочкой рассуждений генерирует длинную статью ~3–4 мин.
+_REQUEST_TIMEOUT_SECONDS = 360.0
 
 
 def _first_choice(data: dict[str, object]) -> dict[str, object]:
@@ -129,7 +131,7 @@ class DeepSeekClient:
         )
 
         try:
-            async with httpx.AsyncClient(timeout=180.0) as client:
+            async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_SECONDS) as client:
                 response = await client.post(url, headers=headers, json=payload)
                 if response.status_code == 401:
                     logger.error(
@@ -258,7 +260,7 @@ class DeepSeekClient:
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
 
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_SECONDS) as client:
             response = await client.post(url, headers=headers, json=payload)
             if response.status_code == 401:
                 logger.error(

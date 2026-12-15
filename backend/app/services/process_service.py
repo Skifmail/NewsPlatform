@@ -147,7 +147,7 @@ class ProcessService:
                     rewritten_text=rewritten,
                     generated_image_url=image_url,
                     image_source=image_source,
-                    ai_model=settings.deepseek_model,
+                    ai_model=settings.deepseek_fast_model,
                     status=PostStatus.PENDING.value,
                 )
                 saved = await self._processed.create(processed)
