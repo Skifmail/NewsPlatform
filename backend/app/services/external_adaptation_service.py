@@ -26,6 +26,7 @@ from app.api.schemas.distribution import (
     PostExternalAdaptations,
     SaveAdaptationsRequest,
 )
+from app.core.config import get_settings
 from app.domain.article_meta import parse_article_meta, serialize_article_meta
 from app.domain.enums import PostStatus
 from app.infrastructure.ai.deepseek_client import DeepSeekClient
@@ -375,11 +376,13 @@ class ExternalAdaptationService:
             research_context=research_ctx,
             channel_url=resolved_url,
         )
+        settings = get_settings()
         raw_response = await self._client.chat_completion(
             system_prompt=_ADAPTATION_SYSTEM_PROMPT,
             user_prompt=user_prompt,
-            max_tokens=3200,
+            max_tokens=6000,
             temperature=0.45,
+            model=settings.deepseek_fast_model,
             json_mode=True,
         )
         parsed = _extract_json_object(raw_response)
