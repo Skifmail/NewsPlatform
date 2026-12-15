@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import html
 import json
 import re
@@ -266,7 +266,8 @@ class ExternalAdaptationService:
         self,
         *,
         channel_id: int | None = None,
-        limit: int = 40,
+        days: int | None = None,
+        limit: int = 60,
     ) -> list[DistributionCandidateResponse]:
         """Возвращает лучшие опубликованные статьи, отсортированные по вовлечённости."""
         metric_subq = (
@@ -302,6 +303,14 @@ class ExternalAdaptationService:
         )
         if channel_id is not None:
             stmt = stmt.where(ProcessedPost.channel_id == channel_id)
+        if days is not None:
+            since = datetime.now(UTC) - timedelta(days=days)
+            pub_col = func.coalesce(
+                ProcessedPost.published_at,
+                metric_subq.c.metric_published_at,
+                ProcessedPost.created_at,
+            )
+            stmt = stmt.where(pub_col >= since)
 
         score_expr = (
             func.coalesce(metric_subq.c.views, 0) * 1.0
@@ -387,17 +396,35 @@ class ExternalAdaptationService:
         )
         parsed = _extract_json_object(raw_response)
 
+        prev_pikabu_pub = False
+        prev_pikabu_at: str | None = None
+        prev_dzen_pub = False
+        prev_dzen_at: str | None = None
+        if isinstance(meta.external_adaptations, dict):
+            pk_prev = meta.external_adaptations.get("pikabu")
+            if isinstance(pk_prev, dict):
+                prev_pikabu_pub = bool(pk_prev.get("published"))
+                prev_pikabu_at = pk_prev.get("published_at")
+            dz_prev = meta.external_adaptations.get("dzen")
+            if isinstance(dz_prev, dict):
+                prev_dzen_pub = bool(dz_prev.get("published"))
+                prev_dzen_at = dz_prev.get("published_at")
+
         pikabu_payload = _normalize_platform_payload(
             parsed.get("pikabu") if isinstance(parsed.get("pikabu"), dict) else {},
             platform="pikabu",
             channel_url=resolved_url,
             fallback_title=clean_title,
+        ).model_copy(
+            update={"published": prev_pikabu_pub, "published_at": prev_pikabu_at}
         )
         dzen_payload = _normalize_platform_payload(
             parsed.get("dzen") if isinstance(parsed.get("dzen"), dict) else {},
             platform="dzen",
             channel_url=resolved_url,
             fallback_title=clean_title,
+        ).model_copy(
+            update={"published": prev_dzen_pub, "published_at": prev_dzen_at}
         )
         bundle = PostExternalAdaptations(
             channel_url=resolved_url,
@@ -455,6 +482,57 @@ class ExternalAdaptationService:
             pikabu=pikabu,
             dzen=dzen,
         )
+        meta.external_adaptations = bundle.model_dump()
+        post.article_meta = serialize_article_meta(meta)
+        await self._session.commit()
+
+        return self._row_to_candidate(
+            post=post,
+            channel=channel,
+            views=metrics["views"],
+            views_24h=metrics["views_24h"],
+            button_clicks=metrics["button_clicks"],
+            post_url=metrics["post_url"],
+            published_at=post.published_at or metrics["published_at"],
+        )
+
+    async def set_platform_published(
+        self,
+        post_id: int,
+        *,
+        platform: str,
+        published: bool,
+    ) -> DistributionCandidateResponse:
+        """Переключает статус «Выложено на Пикабу / в Дзен» для поста."""
+        if platform not in ("pikabu", "dzen"):
+            msg = f"Unsupported platform: {platform}"
+            raise ValueError(msg)
+
+        post, channel, metrics = await self._load_post_bundle(post_id)
+        meta = parse_article_meta(post.article_meta)
+        if not isinstance(meta.external_adaptations, dict):
+            msg = "Сначала сгенерируйте адаптацию для этого поста"
+            raise ValueError(msg)
+
+        bundle = PostExternalAdaptations.model_validate(meta.external_adaptations)
+        now_iso = datetime.now(UTC).isoformat() if published else None
+        if platform == "pikabu":
+            bundle = bundle.model_copy(
+                update={
+                    "pikabu": bundle.pikabu.model_copy(
+                        update={"published": published, "published_at": now_iso}
+                    )
+                }
+            )
+        else:
+            bundle = bundle.model_copy(
+                update={
+                    "dzen": bundle.dzen.model_copy(
+                        update={"published": published, "published_at": now_iso}
+                    )
+                }
+            )
+
         meta.external_adaptations = bundle.model_dump()
         post.article_meta = serialize_article_meta(meta)
         await self._session.commit()
@@ -550,5 +628,7 @@ class ExternalAdaptationService:
             viral_score=viral_score,
             source_excerpt=clean_src[:360],
             has_adaptations=adaptations is not None,
+            pikabu_published=bool(adaptations and adaptations.pikabu.published),
+            dzen_published=bool(adaptations and adaptations.dzen.published),
             adaptations=adaptations,
         )

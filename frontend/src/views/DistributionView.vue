@@ -22,6 +22,27 @@
         </select>
       </label>
 
+      <label class="field-inline">
+        <span>Период</span>
+        <select v-model="selectedDays" class="select" @change="loadCandidates">
+          <option :value="null">За всё время</option>
+          <option :value="30">За 30 дней</option>
+          <option :value="14">За 14 дней</option>
+          <option :value="7">За 7 дней</option>
+        </select>
+      </label>
+
+      <label class="field-inline">
+        <span>Учёт публикаций</span>
+        <select v-model="publishedFilter" class="select">
+          <option value="all">Все посты</option>
+          <option value="hide_done">Скрыть выложенные везде</option>
+          <option value="todo_pikabu">Не выложено на Пикабу</option>
+          <option value="todo_dzen">Не выложено в Дзен</option>
+          <option value="only_done">Уже выложенные</option>
+        </select>
+      </label>
+
       <label class="field-inline grow">
         <span>Целевая ссылка в CTA</span>
         <input
@@ -37,27 +58,44 @@
     <p v-if="toast" class="notice-banner notice-ok">{{ toast }}</p>
 
     <div v-if="loading && !candidates.length" class="empty-state">Загрузка лучших постов…</div>
-    <div v-else-if="!candidates.length" class="empty-state">
-      Подходящих опубликованных статей пока нет.
+    <div v-else-if="!filteredCandidates.length" class="empty-state">
+      По выбранным фильтрам постов нет — смените период или фильтр «Учёт публикаций».
     </div>
 
     <div v-else class="studio-grid">
       <aside class="candidates-list panel-card">
         <div class="list-head">
-          <span class="list-title">Лучшие посты по отклику ({{ candidates.length }})</span>
+          <span class="list-title">
+            Лучшие посты по отклику ({{ filteredCandidates.length }}
+            <template v-if="filteredCandidates.length !== candidates.length">
+              из {{ candidates.length }}
+            </template>)
+          </span>
         </div>
         <div class="candidates-scroll">
           <button
-            v-for="item in candidates"
+            v-for="item in filteredCandidates"
             :key="item.post_id"
             type="button"
             class="candidate-item"
-            :class="{ active: activePost?.post_id === item.post_id }"
+            :class="{
+              active: activePost?.post_id === item.post_id,
+              'fully-published': item.pikabu_published && item.dzen_published,
+            }"
             @click="selectCandidate(item)"
           >
             <div class="candidate-top">
               <span class="cat-pill">{{ item.category }}</span>
-              <span v-if="item.has_adaptations" class="ready-pill">Готово</span>
+              <div class="pills-row">
+                <span v-if="item.pikabu_published" class="done-pill">Пикабу ✓</span>
+                <span v-if="item.dzen_published" class="done-pill">Дзен ✓</span>
+                <span
+                  v-if="item.has_adaptations && !item.pikabu_published && !item.dzen_published"
+                  class="ready-pill"
+                >
+                  Готово
+                </span>
+              </div>
             </div>
             <div class="candidate-title">{{ item.title }}</div>
             <div class="candidate-metrics">
@@ -119,30 +157,60 @@
         </div>
 
         <template v-else>
-          <div class="platform-tabs">
-            <button
-              type="button"
-              class="ptab"
-              :class="{ active: activePlatform === 'pikabu' }"
-              @click="activePlatform = 'pikabu'"
-            >
-              Пикабу
-            </button>
-            <button
-              type="button"
-              class="ptab"
-              :class="{ active: activePlatform === 'dzen' }"
-              @click="activePlatform = 'dzen'"
-            >
-              Яндекс Дзен
-            </button>
+          <div class="platform-bar">
+            <div class="platform-tabs">
+              <button
+                type="button"
+                class="ptab"
+                :class="{ active: activePlatform === 'pikabu' }"
+                @click="activePlatform = 'pikabu'"
+              >
+                Пикабу
+                <span v-if="activePost.pikabu_published" class="tab-check">✓</span>
+              </button>
+              <button
+                type="button"
+                class="ptab"
+                :class="{ active: activePlatform === 'dzen' }"
+                @click="activePlatform = 'dzen'"
+              >
+                Яндекс Дзен
+                <span v-if="activePost.dzen_published" class="tab-check">✓</span>
+              </button>
+            </div>
+
+            <div class="published-toggles">
+              <label class="pub-check" :class="{ checked: activePost.pikabu_published }">
+                <input
+                  type="checkbox"
+                  :checked="activePost.pikabu_published"
+                  :disabled="togglingPub"
+                  @change="togglePublished('pikabu', $event.target.checked)"
+                />
+                <span>Выложено на Пикабу</span>
+              </label>
+
+              <label class="pub-check" :class="{ checked: activePost.dzen_published }">
+                <input
+                  type="checkbox"
+                  :checked="activePost.dzen_published"
+                  :disabled="togglingPub"
+                  @change="togglePublished('dzen', $event.target.checked)"
+                />
+                <span>Выложено в Дзен</span>
+              </label>
+            </div>
           </div>
 
           <div class="copy-bar">
             <button type="button" class="btn-primary btn-sm" @click="copyFullArticle">
               Скопировать весь текст
             </button>
-            <button type="button" class="btn-secondary btn-sm" @click="copyField(currentBlock.title, 'Заголовок')">
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              @click="copyField(currentBlock.title, 'Заголовок')"
+            >
               Копировать заголовок
             </button>
             <button
@@ -206,12 +274,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import { channelsApi, distributionApi } from '../api/index.js'
 
 const channels = ref([])
 const selectedChannelId = ref(null)
+const selectedDays = ref(null)
+const publishedFilter = ref('all')
 const targetChannelUrl = ref('https://max.ru/se13343929_biz')
 
 const candidates = ref([])
@@ -222,8 +292,31 @@ const form = ref(null)
 const loading = ref(false)
 const adapting = ref(false)
 const saving = ref(false)
+const togglingPub = ref(false)
 const error = ref('')
 const toast = ref('')
+
+const filteredCandidates = computed(() => {
+  const mode = publishedFilter.value
+  return candidates.value.filter((item) => {
+    if (mode === 'hide_done') return !(item.pikabu_published && item.dzen_published)
+    if (mode === 'todo_pikabu') return !item.pikabu_published
+    if (mode === 'todo_dzen') return !item.dzen_published
+    if (mode === 'only_done') return item.pikabu_published || item.dzen_published
+    return true
+  })
+})
+
+watch(filteredCandidates, (list) => {
+  if (!list.length) {
+    activePost.value = null
+    form.value = null
+    return
+  }
+  if (!activePost.value || !list.some((c) => c.post_id === activePost.value.post_id)) {
+    selectCandidate(list[0])
+  }
+})
 
 const currentBlock = computed(() => {
   if (!form.value) return { title: '', lead: '', body_markdown: '', cta: '', tags: [] }
@@ -251,6 +344,8 @@ function hydrateForm(candidate) {
       body_markdown: ad.pikabu.body_markdown || '',
       cta: ad.pikabu.cta || '',
       tags: [...(ad.pikabu.tags || [])],
+      published: Boolean(ad.pikabu.published),
+      published_at: ad.pikabu.published_at || null,
     },
     dzen: {
       title: ad.dzen.title || '',
@@ -258,6 +353,8 @@ function hydrateForm(candidate) {
       body_markdown: ad.dzen.body_markdown || '',
       cta: ad.dzen.cta || '',
       tags: [...(ad.dzen.tags || [])],
+      published: Boolean(ad.dzen.published),
+      published_at: ad.dzen.published_at || null,
     },
   }
 }
@@ -286,15 +383,16 @@ async function loadCandidates() {
   loading.value = true
   error.value = ''
   try {
-    const params = { limit: 40 }
+    const params = { limit: 60 }
     if (selectedChannelId.value != null) params.channel_id = selectedChannelId.value
+    if (selectedDays.value != null) params.days = selectedDays.value
     const { data } = await distributionApi.candidates(params)
     candidates.value = data || []
-    if (candidates.value.length) {
+    if (filteredCandidates.value.length) {
       const stillPresent = activePost.value
-        ? candidates.value.find((c) => c.post_id === activePost.value.post_id)
+        ? filteredCandidates.value.find((c) => c.post_id === activePost.value.post_id)
         : null
-      selectCandidate(stillPresent || candidates.value[0])
+      selectCandidate(stillPresent || filteredCandidates.value[0])
     } else {
       activePost.value = null
       form.value = null
@@ -347,6 +445,35 @@ async function saveEdits() {
   }
 }
 
+async function togglePublished(platform, checked) {
+  if (!activePost.value) return
+  togglingPub.value = true
+  error.value = ''
+  try {
+    const { data } = await distributionApi.setPublished(
+      activePost.value.post_id,
+      platform,
+      checked
+    )
+    const idx = candidates.value.findIndex((c) => c.post_id === data.post_id)
+    if (idx >= 0) candidates.value[idx] = data
+    if (filteredCandidates.value.some((c) => c.post_id === data.post_id)) {
+      selectCandidate(data)
+    } else if (filteredCandidates.value.length) {
+      selectCandidate(filteredCandidates.value[0])
+    } else {
+      activePost.value = null
+      form.value = null
+    }
+    const label = platform === 'pikabu' ? 'Пикабу' : 'Яндекс Дзен'
+    showToast(checked ? `Отмечено: выложено на ${label}` : `Отметка ${label} снята`)
+  } catch (e) {
+    error.value = e?.response?.data?.detail || 'Не удалось обновить статус публикации'
+  } finally {
+    togglingPub.value = false
+  }
+}
+
 function onTagsInput(raw) {
   if (!form.value) return
   form.value[activePlatform.value].tags = raw
@@ -395,7 +522,7 @@ onMounted(async () => {
 }
 .field-inline.grow {
   flex: 1;
-  min-width: 260px;
+  min-width: 240px;
 }
 .notice-banner {
   padding: 10px 14px;
@@ -415,7 +542,7 @@ onMounted(async () => {
 }
 .studio-grid {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: 350px 1fr;
   gap: 16px;
   align-items: start;
 }
@@ -452,12 +579,16 @@ onMounted(async () => {
   background: transparent;
   color: inherit;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
 }
 .candidate-item:hover {
   background: rgba(255, 255, 255, 0.04);
 }
+.candidate-item.fully-published {
+  opacity: 0.65;
+}
 .candidate-item.active {
+  opacity: 1;
   background: rgba(79, 140, 255, 0.12);
   border-color: rgba(79, 140, 255, 0.45);
 }
@@ -465,7 +596,13 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   margin-bottom: 4px;
+}
+.pills-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 .cat-pill {
   font-size: 11px;
@@ -476,8 +613,15 @@ onMounted(async () => {
 }
 .ready-pill {
   font-size: 11px;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.16);
+  padding: 1px 7px;
+  border-radius: 4px;
+}
+.done-pill {
+  font-size: 11px;
   color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.16);
+  background: rgba(16, 185, 129, 0.18);
   padding: 1px 7px;
   border-radius: 4px;
 }
@@ -527,10 +671,17 @@ onMounted(async () => {
   margin-bottom: 16px;
   white-space: pre-line;
 }
+.platform-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
 .platform-tabs {
   display: flex;
   gap: 8px;
-  margin: 14px 0 12px;
 }
 .ptab {
   padding: 7px 16px;
@@ -541,11 +692,40 @@ onMounted(async () => {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .ptab.active {
   background: var(--accent, #4f8cff);
   border-color: var(--accent, #4f8cff);
   color: #fff;
+}
+.tab-check {
+  font-size: 11.5px;
+  color: #86efac;
+}
+.published-toggles {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pub-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  user-select: none;
+}
+.pub-check.checked {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.12);
 }
 .copy-bar {
   display: flex;

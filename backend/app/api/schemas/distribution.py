@@ -1,6 +1,7 @@
 """Схемы API для адаптации статей под внешние площадки (Пикабу и Дзен)."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -15,6 +16,12 @@ class PlatformAdaptationPayload(BaseModel):
     tags: list[str] = Field(default_factory=list, description="Теги для площадки")
     full_copy_text: str = Field(
         default="", description="Собранный готовый текст для вставки в редактор"
+    )
+    published: bool = Field(
+        default=False, description="Отметка о фактической публикации на площадке"
+    )
+    published_at: str | None = Field(
+        default=None, description="ISO-время отметки о публикации на площадке"
     )
 
 
@@ -44,6 +51,8 @@ class DistributionCandidateResponse(BaseModel):
     viral_score: float = 0.0
     source_excerpt: str = ""
     has_adaptations: bool = False
+    pikabu_published: bool = False
+    dzen_published: bool = False
     adaptations: PostExternalAdaptations | None = None
 
 
@@ -60,3 +69,10 @@ class SaveAdaptationsRequest(BaseModel):
     channel_url: str
     pikabu: PlatformAdaptationPayload
     dzen: PlatformAdaptationPayload
+
+
+class TogglePlatformPublishedRequest(BaseModel):
+    """Переключение отметки «Выложено на Пикабу / в Дзен»."""
+
+    platform: Literal["pikabu", "dzen"]
+    published: bool

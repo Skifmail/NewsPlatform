@@ -7,6 +7,7 @@ from app.api.schemas.distribution import (
     AdaptPostRequest,
     DistributionCandidateResponse,
     SaveAdaptationsRequest,
+    TogglePlatformPublishedRequest,
 )
 from app.services.external_adaptation_service import ExternalAdaptationService
 
@@ -18,11 +19,13 @@ async def list_distribution_candidates(
     session: DbSession,
     _: AuthDep,
     channel_id: int | None = Query(default=None),
-    limit: int = Query(default=40, ge=1, le=150),
+    days: int | None = Query(default=None, ge=1, le=365),
+    limit: int = Query(default=60, ge=1, le=150),
 ) -> list[DistributionCandidateResponse]:
     """Возвращает топ опубликованных постов для внешнего посева."""
     return await ExternalAdaptationService(session).list_candidates(
         channel_id=channel_id,
+        days=days,
         limit=limit,
     )
 
@@ -57,3 +60,21 @@ async def save_post_distribution_adaptation(
         return await ExternalAdaptationService(session).save_adaptations(post_id, data)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/posts/{post_id}/published", response_model=DistributionCandidateResponse)
+async def toggle_post_distribution_published(
+    post_id: int,
+    data: TogglePlatformPublishedRequest,
+    session: DbSession,
+    _: AuthDep,
+) -> DistributionCandidateResponse:
+    """Отмечает или снимает отметку о публикации материала на Пикабу / в Дзене."""
+    try:
+        return await ExternalAdaptationService(session).set_platform_published(
+            post_id,
+            platform=data.platform,
+            published=data.published,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

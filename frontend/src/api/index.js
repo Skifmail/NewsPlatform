@@ -184,4 +184,6 @@ export const distributionApi = {
   candidates: (params) => api.get('/distribution/candidates', { params }),
   adapt: (postId, data = {}) => api.post(`/distribution/posts/${postId}/adapt`, data),
   save: (postId, data) => api.put(`/distribution/posts/${postId}/adaptation`, data),
+  setPublished: (postId, platform, published) =>
+    api.patch(`/distribution/posts/${postId}/published`, { platform, published }),
 }
