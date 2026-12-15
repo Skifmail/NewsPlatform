@@ -92,3 +92,105 @@ def test_article_meta_preserves_external_adaptations_roundtrip() -> None:
     assert meta.external_adaptations is not None
     reparsed = parse_article_meta(serialize_article_meta(meta))
     assert reparsed.external_adaptations == meta.external_adaptations
+
+
+def test_adaptation_prompts_enforce_anti_ai_minaev_voice() -> None:
+    from app.services.external_adaptation_service import (
+        _ADAPTATION_SYSTEM_PROMPT,
+        build_adaptation_user_prompt,
+    )
+
+    user_prompt = build_adaptation_user_prompt(
+        title="За пять минут он забрал чужой компьютер",
+        source_text="В 1983 году Фред Коэн показал компьютерный вирус.",
+        research_context="",
+        channel_url=DEFAULT_PARAGRAPH_MAX_URL,
+    )
+    assert "Минаев" in _ADAPTATION_SYSTEM_PROMPT
+    assert "ANTI AI" in user_prompt or "ИИ-штампы" in _ADAPTATION_SYSTEM_PROMPT
+    assert "в современном мире" in _ADAPTATION_SYSTEM_PROMPT
+
+
+async def test_async_adaptation_job_lifecycle(monkeypatch) -> None:
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from app.api.routers import distribution
+    from app.api.schemas.distribution import (
+        AdaptPostRequest,
+        DistributionCandidateResponse,
+        PlatformAdaptationPayload,
+        PostExternalAdaptations,
+    )
+
+    distribution._ADAPT_JOBS.clear()
+
+    stub_candidate = DistributionCandidateResponse(
+        post_id=3227,
+        channel_id=7,
+        channel_name="ПАРАГРАФ (МАКС)",
+        title="Вирус Коэна",
+        category="history",
+        has_adaptations=False,
+    )
+    adapted_candidate = stub_candidate.model_copy(
+        update={
+            "has_adaptations": True,
+            "adaptations": PostExternalAdaptations(
+                channel_url=DEFAULT_PARAGRAPH_MAX_URL,
+                generated_at="2026-12-15T16:10:00+00:00",
+                pikabu=PlatformAdaptationPayload(
+                    title="Пять минут до пандемии",
+                    lead="Лид",
+                    body_markdown="Текст",
+                    cta=DEFAULT_PARAGRAPH_MAX_URL,
+                ),
+                dzen=PlatformAdaptationPayload(
+                    title="Как аспирант придумал слово вирус",
+                    lead="Лид",
+                    body_markdown="Текст",
+                    cta=DEFAULT_PARAGRAPH_MAX_URL,
+                ),
+            ),
+        }
+    )
+
+    class _FakeService:
+        def __init__(self, _session) -> None:
+            pass
+
+        async def get_candidate(self, post_id: int) -> DistributionCandidateResponse:
+            assert post_id == 3227
+            return stub_candidate
+
+        async def adapt_post(
+            self, post_id: int, *, force: bool = False, channel_url: str | None = None
+        ) -> DistributionCandidateResponse:
+            assert post_id == 3227
+            assert force is True
+            await asyncio.sleep(0.02)
+            return adapted_candidate
+
+    @asynccontextmanager
+    async def _fake_session_factory():
+        yield object()
+
+    monkeypatch.setattr(distribution, "ExternalAdaptationService", _FakeService)
+    monkeypatch.setattr(distribution, "async_session_factory", _fake_session_factory)
+
+    started = await distribution.start_post_adaptation_async(
+        3227,
+        AdaptPostRequest(force=True, channel_url=DEFAULT_PARAGRAPH_MAX_URL),
+        session=object(),
+        _="admin",
+    )
+    assert started.status == "running"
+
+    await asyncio.sleep(0.05)
+    finished = await distribution.get_post_adaptation_status(
+        3227, session=object(), _="admin"
+    )
+    assert finished.status == "completed"
+    assert finished.candidate is not None
+    assert finished.candidate.adaptations is not None
+    assert finished.candidate.adaptations.pikabu.title == "Пять минут до пандемии"

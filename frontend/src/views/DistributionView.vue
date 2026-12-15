@@ -135,7 +135,7 @@
             >
               {{
                 adapting
-                  ? 'Готовлю адаптацию…'
+                  ? `Готовлю адаптацию (${adaptSeconds} сек)…`
                   : activePost.has_adaptations
                     ? 'Перегенерировать AI'
                     : 'Адаптировать под Пикабу и Дзен'
@@ -152,7 +152,11 @@
             :disabled="adapting"
             @click="runAdaptation(false)"
           >
-            {{ adapting ? 'Генерация (~10–15 сек)…' : 'Сгенерировать версии для Пикабу и Дзена' }}
+            {{
+              adapting
+                ? `Генерация (${adaptSeconds} сек, обычно 40–80 сек)…`
+                : 'Сгенерировать версии для Пикабу и Дзена'
+            }}
           </button>
         </div>
 
@@ -274,7 +278,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import { channelsApi, distributionApi } from '../api/index.js'
 
@@ -291,10 +295,14 @@ const form = ref(null)
 
 const loading = ref(false)
 const adapting = ref(false)
+const adaptSeconds = ref(0)
 const saving = ref(false)
 const togglingPub = ref(false)
 const error = ref('')
 const toast = ref('')
+
+let adaptClockId = null
+let unmounted = false
 
 const filteredCandidates = computed(() => {
   const mode = publishedFilter.value
@@ -404,22 +412,62 @@ async function loadCandidates() {
   }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function applyAdaptedCandidate(postId, candidate) {
+  const idx = candidates.value.findIndex((c) => c.post_id === postId)
+  if (idx >= 0) candidates.value[idx] = candidate
+  if (activePost.value?.post_id === postId) {
+    selectCandidate(candidate)
+  }
+}
+
 async function runAdaptation(force = false) {
   if (!activePost.value) return
+  const targetPostId = activePost.value.post_id
   adapting.value = true
+  adaptSeconds.value = 0
   error.value = ''
+  if (adaptClockId) clearInterval(adaptClockId)
+  adaptClockId = setInterval(() => {
+    adaptSeconds.value += 1
+  }, 1000)
+
   try {
-    const { data } = await distributionApi.adapt(activePost.value.post_id, {
+    const { data: started } = await distributionApi.adaptAsync(targetPostId, {
       force,
       channel_url: targetChannelUrl.value || null,
     })
-    const idx = candidates.value.findIndex((c) => c.post_id === data.post_id)
-    if (idx >= 0) candidates.value[idx] = data
-    selectCandidate(data)
-    showToast('Адаптации для Пикабу и Дзена готовы')
+    if (started.status === 'completed' && started.candidate) {
+      applyAdaptedCandidate(targetPostId, started.candidate)
+      showToast('Адаптации для Пикабу и Дзена готовы')
+      return
+    }
+
+    const deadline = Date.now() + 360_000
+    while (!unmounted && Date.now() < deadline) {
+      await sleep(2000)
+      if (unmounted) return
+      const { data: state } = await distributionApi.adaptStatus(targetPostId)
+      if (state.status === 'completed' && state.candidate) {
+        applyAdaptedCandidate(targetPostId, state.candidate)
+        showToast('Адаптации для Пикабу и Дзена готовы')
+        return
+      }
+      if (state.status === 'failed') {
+        throw new Error(state.detail || 'Ошибка генерации адаптации')
+      }
+    }
+    throw new Error('Превышено время ожидания генерации адаптации')
   } catch (e) {
-    error.value = e?.response?.data?.detail || 'Ошибка генерации адаптации'
+    error.value = e?.response?.data?.detail || e?.message || 'Ошибка генерации адаптации'
   } finally {
+    if (adaptClockId) {
+      clearInterval(adaptClockId)
+      adaptClockId = null
+    }
     adapting.value = false
   }
 }
@@ -501,6 +549,14 @@ async function copyFullArticle() {
 onMounted(async () => {
   await loadChannels()
   await loadCandidates()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  if (adaptClockId) {
+    clearInterval(adaptClockId)
+    adaptClockId = null
+  }
 })
 </script>
 

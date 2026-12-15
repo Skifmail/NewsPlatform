@@ -11,7 +11,9 @@ class PlatformAdaptationPayload(BaseModel):
 
     title: str = Field(..., description="Заголовок без эмодзи и кликбейта")
     lead: str = Field(..., description="Вводный абзац / лид")
-    body_markdown: str = Field(..., description="Основной текст с подзаголовками Markdown")
+    body_markdown: str = Field(
+        ..., description="Основной текст с подзаголовками Markdown"
+    )
     cta: str = Field(..., description="Нативная подпись со ссылкой на канал")
     tags: list[str] = Field(default_factory=list, description="Теги для площадки")
     full_copy_text: str = Field(
@@ -76,3 +78,12 @@ class TogglePlatformPublishedRequest(BaseModel):
 
     platform: Literal["pikabu", "dzen"]
     published: bool
+
+
+class AdaptTaskStatusResponse(BaseModel):
+    """Статус фоновой генерации адаптаций поста под Пикабу и Дзен."""
+
+    post_id: int
+    status: Literal["idle", "running", "completed", "failed"]
+    detail: str | None = None
+    candidate: DistributionCandidateResponse | None = None

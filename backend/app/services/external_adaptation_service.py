@@ -396,6 +396,19 @@ class ExternalAdaptationService:
             )
         return candidates
 
+    async def get_candidate(self, post_id: int) -> DistributionCandidateResponse:
+        """Возвращает одного кандидата с текущими адаптациями и метриками."""
+        post, channel, metrics = await self._load_post_bundle(post_id)
+        return self._row_to_candidate(
+            post=post,
+            channel=channel,
+            views=metrics["views"],
+            views_24h=metrics["views_24h"],
+            button_clicks=metrics["button_clicks"],
+            post_url=metrics["post_url"],
+            published_at=post.published_at or metrics["published_at"],
+        )
+
     async def adapt_post(
         self,
         post_id: int,

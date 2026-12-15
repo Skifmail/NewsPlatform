@@ -183,6 +183,9 @@ export const rawPostsApi = {
 export const distributionApi = {
   candidates: (params) => api.get('/distribution/candidates', { params }),
   adapt: (postId, data = {}) => api.post(`/distribution/posts/${postId}/adapt`, data),
+  adaptAsync: (postId, data = {}) =>
+    api.post(`/distribution/posts/${postId}/adapt-async`, data),
+  adaptStatus: (postId) => api.get(`/distribution/posts/${postId}/adapt-status`),
   save: (postId, data) => api.put(`/distribution/posts/${postId}/adaptation`, data),
   setPublished: (postId, platform, published) =>
     api.patch(`/distribution/posts/${postId}/published`, { platform, published }),
