@@ -11,7 +11,10 @@ from PIL import Image
 
 from app.infrastructure.ai.image_service import ImageGenPrompts, ImageService
 from app.infrastructure.ai.paragraph_share_card import (
+    PARAGRAPH_LOGO_CIRCLE_PATH,
     UNBOUNDED_FONT_PATH,
+    _load_variable_font,
+    _render_metaball_badge,
     bind_hanging_prepositions,
     clean_share_title,
     render_paragraph_share_card,
@@ -30,9 +33,51 @@ def test_bundled_unbounded_font_exists() -> None:
     assert UNBOUNDED_FONT_PATH.stat().st_size > 100_000
 
 
+def test_bundled_paragraph_circle_logo_exists() -> None:
+    assert PARAGRAPH_LOGO_CIRCLE_PATH.exists()
+    assert PARAGRAPH_LOGO_CIRCLE_PATH.stat().st_size > 50_000
+    logo = Image.open(PARAGRAPH_LOGO_CIRCLE_PATH)
+    assert logo.mode == "RGBA"
+    assert logo.size[0] == logo.size[1] >= 256
+    # Внешние углы прозрачные (чистая круглая обрезка)
+    assert logo.getpixel((0, 0))[3] == 0
+    assert logo.getpixel((logo.size[0] - 1, logo.size[1] - 1))[3] == 0
+    # Центр медальона непрозрачный
+    assert logo.getpixel((logo.size[0] // 2, logo.size[1] // 2))[3] == 255
+
+
 def test_clean_share_title_strips_html_and_quotes() -> None:
-    raw = "  <b>«Почему дверь самолёта   не открыть в полёте»</b>  "
+    raw = "  <b>«Почему дверь самолёта   не открыть в полёте 😱»</b>  "
     assert clean_share_title(raw) == "Почему дверь самолёта не открыть в полёте"
+
+
+def test_metaball_badge_medallion_exceeds_capsule_and_fuses_smoothly() -> None:
+    badge_font = _load_variable_font(UNBOUNDED_FONT_PATH, 23, weight=780)
+    badge, shadow, margin = _render_metaball_badge(
+        badge_label="ПАРАГРАФ · МАКС",
+        badge_font=badge_font,
+        short_side=1024,
+    )
+    assert badge.size == shadow.size
+    assert margin >= 6
+
+    alpha = badge.getchannel("A")
+    w, h = badge.size
+
+    def _vertical_span(col_x: int) -> int:
+        ys = [y for y in range(h) if alpha.getpixel((col_x, y)) > 40]
+        return (max(ys) - min(ys)) if ys else 0
+
+    # Высота круглого логотипа слева ощутимо больше высоты правой части капсулы,
+    # а в зоне перехода («шейки») нет разрыва — силуэт монотонно сужается к капсуле.
+    spans = [_vertical_span(x) for x in range(margin, int(w * 0.75))]
+    medallion_span = max(spans[:70])
+    capsule_span = _vertical_span(int(w * 0.72))
+    neck_mid_span = _vertical_span(margin + 54)
+
+    assert medallion_span > capsule_span * 1.25
+    assert capsule_span < neck_mid_span < medallion_span
+    assert all(s >= capsule_span for s in spans[20:])
 
 
 def test_bind_hanging_prepositions_inserts_nbsp() -> None:
